@@ -4,16 +4,49 @@ import { TTrack } from 'entities/track/common/model/types';
 type TProps = {
   date2IssueTracks: Record<string, TTrack[]>;
   tracks?: TTrack[] | undefined;
+  invalidTrackIds?: Set<number | string> | undefined;
+};
+
+const areInvalidTrackIdsEqual = (prev: Set<number | string> | undefined, next: Set<number | string> | undefined) => {
+  if (prev === next) {
+    return true;
+  }
+
+  if (!prev || !next || prev.size !== next.size) {
+    return false;
+  }
+
+  for (const id of prev) {
+    if (!next.has(id)) {
+      return false;
+    }
+  }
+
+  return true;
 };
 
 export const compareTrackCalendarRowProps = <T extends TProps>(prevProps: T, nextProps: T) => {
-  const { tracks: tracksPrev, date2IssueTracks: date2IssueTracksPrev, ...restPrevProps } = prevProps;
-  const { tracks: tracksNext, date2IssueTracks: date2IssueTracksNext, ...restNextProps } = nextProps;
+  const {
+    tracks: tracksPrev,
+    date2IssueTracks: date2IssueTracksPrev,
+    invalidTrackIds: invalidTrackIdsPrev,
+    ...restPrevProps
+  } = prevProps;
+  const {
+    tracks: tracksNext,
+    date2IssueTracks: date2IssueTracksNext,
+    invalidTrackIds: invalidTrackIdsNext,
+    ...restNextProps
+  } = nextProps;
 
   const areRestPropsEqual = shallowEqual(restPrevProps, restNextProps);
 
   if (!areRestPropsEqual) {
     // if some other props are not equal, exit
+    return false;
+  }
+
+  if (!areInvalidTrackIdsEqual(invalidTrackIdsPrev, invalidTrackIdsNext)) {
     return false;
   }
 

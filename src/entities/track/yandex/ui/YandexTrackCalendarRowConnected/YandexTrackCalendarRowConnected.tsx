@@ -1,6 +1,9 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { useCurrentYandexTracksByIssue } from 'entities/track/yandex/lib/hooks/use-current-yandex-tracks-by-issue';
 import { TrackCalendarRow, TTrackCalendarRowProps } from 'entities/track/common/ui/TrackCalendarRow/TrackCalendarRow';
+import { validateTrackStart, TTrackStartErrorCode } from 'entities/track/common/lib/validate-track-start';
+import { TTrack } from 'entities/track/common/model/types';
+import { getYandexIssueLifecycle } from 'entities/issue/yandex/lib/get-yandex-issue-lifecycle';
 import { TYandexTrackerConfig } from 'entities/tracker/model/types';
 
 type TProps = Omit<TTrackCalendarRowProps, 'tracks' | 'date2IssueTracks'> & {
@@ -13,7 +16,32 @@ export const YandexTrackCalendarRowConnected = memo((props: TProps) => {
 
   const { trackList, date2Tracks } = useCurrentYandexTracksByIssue(issueKey, tracker);
 
-  return <TrackCalendarRow tracks={trackList} date2IssueTracks={date2Tracks} {...props} />;
+  const lifecycle = useMemo(() => ('createdAt' in issue ? getYandexIssueLifecycle(issue) : null), [issue]);
+
+  const { invalidTrackIds, invalidTrackError } = useMemo(() => {
+    const ids = new Set<number | string>();
+    let errorCode: TTrackStartErrorCode | undefined;
+
+    trackList.forEach((track: TTrack) => {
+      const validation = validateTrackStart({ start: track.start, lifecycle });
+      if (!validation.ok) {
+        ids.add(track.id);
+        errorCode ??= validation.code;
+      }
+    });
+
+    return { invalidTrackIds: ids, invalidTrackError: errorCode };
+  }, [trackList, lifecycle]);
+
+  return (
+    <TrackCalendarRow
+      {...props}
+      tracks={trackList}
+      date2IssueTracks={date2Tracks}
+      invalidTrackIds={invalidTrackIds}
+      invalidTrackError={invalidTrackError}
+    />
+  );
 });
 
 YandexTrackCalendarRowConnected.displayName = 'YandexTrackCalendarRowConnected';

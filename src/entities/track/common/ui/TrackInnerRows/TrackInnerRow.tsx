@@ -2,6 +2,7 @@ import { TrackCalendarColSum } from 'entities/track/common/ui/TrackCalendarColSu
 import { TrackCalendarInnerRow } from 'entities/track/common/ui/TrackCalendarInnerRow';
 import { memo } from 'react';
 import { TTrack, TTrackInputEditForm } from 'entities/track/common/model/types';
+import { TTrackStartErrorCode } from 'entities/track/common/lib/validate-track-start';
 import { TrackColumn } from './TrackColumn';
 import styles from './TrackInnerRow.module.scss';
 import { TrackNameColumn } from './TrackNameColumn';
@@ -16,6 +17,8 @@ interface ITrackInnerRowProps {
   updateTrack(input: Partial<TTrackInputEditForm>, issueIdOrKey?: string, trackId?: number | string): void;
   deleteTrack(form: { issueIdOrKey: string; trackId: number | string }): void;
   isDarkMode: boolean;
+  invalidTrackIds?: Set<number | string> | undefined;
+  invalidTrackError?: TTrackStartErrorCode;
 }
 
 export const TrackInnerRow = memo(
@@ -29,6 +32,8 @@ export const TrackInnerRow = memo(
     trackCommentEditDisabledReason,
     deleteTrack,
     isDarkMode,
+    invalidTrackIds,
+    invalidTrackError,
   }: ITrackInnerRowProps) => (
     <TrackCalendarInnerRow isDarkMode={isDarkMode}>
       <TrackNameColumn
@@ -52,6 +57,8 @@ export const TrackInnerRow = memo(
           isEdit={isEdit}
           updateTrack={updateTrack}
           isDarkMode={isDarkMode}
+          invalidTrackIds={invalidTrackIds}
+          invalidTrackError={invalidTrackError}
         />
       ))}
 

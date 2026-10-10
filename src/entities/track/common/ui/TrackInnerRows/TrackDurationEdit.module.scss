@@ -56,3 +56,11 @@
   font-size: 14px;
   line-height: 17px;
 }
+
+.col_invalid {
+  background: var(--ant-color-error-bg, #fff1f0);
+}
+
+.col_invalid_dark {
+  background: rgba(255, 77, 79, 0.15);
+}
