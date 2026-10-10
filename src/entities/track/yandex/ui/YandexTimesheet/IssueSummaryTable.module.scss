@@ -12,3 +12,15 @@
 .sticky_light {
   background: #fff;
 }
+
+// Expands the hover/click target around the 6px status dot so the Popover
+// opens next to the dot instead of aligning to a degenerate 6x6 anchor.
+.violationBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  margin: -4px;
+  border-radius: 50%;
+  cursor: help;
+}

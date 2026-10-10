@@ -134,7 +134,9 @@ export function IssueSummaryTable({
                     issueViolations[issueKey].messageValues,
                   )}
                 >
-                  <Badge status="error" />
+                  <span className={styles.violationBadge}>
+                    <Badge status="error" />
+                  </span>
                 </Popover>
               )}
             </Flex>
