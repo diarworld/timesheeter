@@ -3,6 +3,7 @@ import { TrackCalendarInnerRow } from 'entities/track/common/ui/TrackCalendarInn
 import { memo } from 'react';
 import { TTrack, TTrackInputEditForm } from 'entities/track/common/model/types';
 import { TTrackStartErrorCode } from 'entities/track/common/lib/validate-track-start';
+import { TLifecycleMessageValues } from 'entities/track/common/lib/lifecycle-message-values';
 import { TrackColumn } from './TrackColumn';
 import styles from './TrackInnerRow.module.scss';
 import { TrackNameColumn } from './TrackNameColumn';
@@ -19,6 +20,7 @@ interface ITrackInnerRowProps {
   isDarkMode: boolean;
   invalidTrackIds?: Set<number | string> | undefined;
   invalidTrackError?: TTrackStartErrorCode;
+  invalidMessageValues?: TLifecycleMessageValues;
 }
 
 export const TrackInnerRow = memo(
@@ -34,6 +36,7 @@ export const TrackInnerRow = memo(
     isDarkMode,
     invalidTrackIds,
     invalidTrackError,
+    invalidMessageValues,
   }: ITrackInnerRowProps) => (
     <TrackCalendarInnerRow isDarkMode={isDarkMode}>
       <TrackNameColumn
@@ -59,6 +62,7 @@ export const TrackInnerRow = memo(
           isDarkMode={isDarkMode}
           invalidTrackIds={invalidTrackIds}
           invalidTrackError={invalidTrackError}
+          invalidMessageValues={invalidMessageValues}
         />
       ))}
 

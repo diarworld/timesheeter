@@ -63,14 +63,24 @@ describe('computeIssueViolations', () => {
     const issues = [closedIssue()];
     const tracks = [makeTrack({ start: '2025-01-10T11:00:00+00:00' })];
 
-    expect(computeIssueViolations({ tracks, issues })).toEqual({ 'TEST-1': 'after-closure' });
+    expect(computeIssueViolations({ tracks, issues, utcOffsetInMinutes: 0 })).toEqual({
+      'TEST-1': {
+        code: 'after-closure',
+        messageValues: { createdAt: '10.01.2025 08:00', statusStartTime: '10.01.2025 10:00' },
+      },
+    });
   });
 
   it('returns before-creation for a track before issue createdAt', () => {
     const issues = [closedIssue()];
     const tracks = [makeTrack({ start: '2025-01-10T07:00:00+00:00' })];
 
-    expect(computeIssueViolations({ tracks, issues })).toEqual({ 'TEST-1': 'before-creation' });
+    expect(computeIssueViolations({ tracks, issues, utcOffsetInMinutes: 0 })).toEqual({
+      'TEST-1': {
+        code: 'before-creation',
+        messageValues: { createdAt: '10.01.2025 08:00', statusStartTime: '10.01.2025 10:00' },
+      },
+    });
   });
 
   it('leaves issue key absent from Record for clean tracks', () => {
@@ -97,6 +107,11 @@ describe('computeIssueViolations', () => {
       makeTrack({ start: '2025-01-10T11:00:00+00:00' }),
     ];
 
-    expect(computeIssueViolations({ tracks, issues })).toEqual({ 'TEST-1': 'before-creation' });
+    expect(computeIssueViolations({ tracks, issues, utcOffsetInMinutes: 0 })).toEqual({
+      'TEST-1': {
+        code: 'before-creation',
+        messageValues: { createdAt: '10.01.2025 08:00', statusStartTime: '10.01.2025 10:00' },
+      },
+    });
   });
 });

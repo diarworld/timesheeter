@@ -11,6 +11,7 @@ import { TrackCalendarColSumIssue } from 'entities/track/common/ui/TrackCalendar
 import { compareTrackCalendarRowProps } from 'entities/track/common/ui/TrackCalendarRow/compareTrackCalendarRowProps';
 import { TTrack, TTrackInputEditForm } from 'entities/track/common/model/types';
 import { TTrackStartErrorCode } from 'entities/track/common/lib/validate-track-start';
+import { TLifecycleMessageValues } from 'entities/track/common/lib/lifecycle-message-values';
 import { useMessage } from 'entities/locale/lib/hooks';
 import { TIssue } from 'entities/issue/common/model/types';
 import { TYandexIssue } from 'entities/issue/yandex/model/types';
@@ -34,6 +35,7 @@ export type TTrackCalendarRowProps = {
   isDarkMode: boolean;
   invalidTrackIds?: Set<number | string> | undefined;
   invalidTrackError?: TTrackStartErrorCode;
+  invalidMessageValues?: TLifecycleMessageValues;
 };
 
 const fixedColumnsCount = 6; // 6 = issueKey + status + summary columns + domains + productteams + products
@@ -57,6 +59,7 @@ export const TrackCalendarRow = memo(
     isDarkMode,
     invalidTrackIds,
     invalidTrackError,
+    invalidMessageValues,
   }: TTrackCalendarRowProps) => {
     const message = useMessage();
     const [isExpanded, setIsExpanded] = useState(false);
@@ -242,6 +245,7 @@ export const TrackCalendarRow = memo(
               isDarkMode={isDarkMode}
               invalidTrackIds={invalidTrackIds}
               invalidTrackError={invalidTrackError}
+              invalidMessageValues={invalidMessageValues}
             />
           </>
         )}

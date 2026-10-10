@@ -13,7 +13,7 @@ import { Message } from 'entities/locale/ui/Message';
 import { ExportOutlined, UserOutlined, LinkOutlined } from '@ant-design/icons';
 import { useGetUserExtrasQuery } from 'entities/user/common/model/api';
 import { useRuntimeConfig } from 'shared/lib/useRuntimeConfig';
-import { TTrackStartErrorCode } from 'entities/track/common/lib/validate-track-start';
+import { TIssueViolationInfo } from 'entities/track/common/lib/compute-issue-violations';
 import { TIssueSummaryRow } from 'entities/track/common/lib/transform-tracks-by-issue';
 import { getExpectedHoursForDay } from 'entities/track/common/lib/hooks/use-expected-hours-for-day';
 
@@ -55,7 +55,7 @@ type TIssueSummaryTableProps = {
   to: string;
   utcOffsetInMinutes: number | undefined;
   showWeekends: boolean;
-  issueViolations?: Record<string, TTrackStartErrorCode>;
+  issueViolations?: Record<string, TIssueViolationInfo>;
 };
 
 export function IssueSummaryTable({
@@ -128,9 +128,10 @@ export function IssueSummaryTable({
               {issueViolations?.[issueKey] && (
                 <Popover
                   content={message(
-                    issueViolations[issueKey] === 'before-creation'
+                    issueViolations[issueKey].code === 'before-creation'
                       ? 'track.validation.beforeIssueCreation'
                       : 'track.validation.afterIssueClosure',
+                    issueViolations[issueKey].messageValues,
                   )}
                 >
                   <Badge status="error" />

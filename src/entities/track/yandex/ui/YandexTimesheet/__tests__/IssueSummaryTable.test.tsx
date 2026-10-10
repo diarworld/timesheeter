@@ -67,7 +67,15 @@ const openPopover = async (dot: Element) => {
 
 describe('IssueSummaryTable', () => {
   it('shows an error badge with an explanatory popover for issues with violating worklogs', async () => {
-    const { unmount } = renderTable({ ...baseProps, issueViolations: { 'QUEUE-1': 'after-closure' } });
+    const { unmount } = renderTable({
+      ...baseProps,
+      issueViolations: {
+        'QUEUE-1': {
+          code: 'after-closure',
+          messageValues: { createdAt: '05.01.2026 09:00', statusStartTime: '05.01.2026 10:00' },
+        },
+      },
+    });
 
     const dot = document.querySelector('.ant-badge-status-error');
     expect(dot).not.toBeNull();
@@ -82,7 +90,15 @@ describe('IssueSummaryTable', () => {
   });
 
   it('shows only the badge of the violating issue', () => {
-    const { unmount } = renderTable({ ...baseProps, issueViolations: { 'QUEUE-2': 'after-closure' } });
+    const { unmount } = renderTable({
+      ...baseProps,
+      issueViolations: {
+        'QUEUE-2': {
+          code: 'after-closure',
+          messageValues: { createdAt: '05.01.2026 09:00', statusStartTime: '05.01.2026 10:00' },
+        },
+      },
+    });
 
     const dots = document.querySelectorAll('.ant-badge-status-error');
     expect(dots).toHaveLength(1);

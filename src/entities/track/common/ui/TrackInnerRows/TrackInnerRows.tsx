@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { TTrack, TTrackInputEditForm } from 'entities/track/common/model/types';
 import { TTrackStartErrorCode } from 'entities/track/common/lib/validate-track-start';
+import { TLifecycleMessageValues } from 'entities/track/common/lib/lifecycle-message-values';
 import { TrackInnerRow } from './TrackInnerRow';
 
 interface ITrackInnerProps {
@@ -15,6 +16,7 @@ interface ITrackInnerProps {
   isDarkMode: boolean;
   invalidTrackIds?: Set<number | string> | undefined;
   invalidTrackError?: TTrackStartErrorCode;
+  invalidMessageValues?: TLifecycleMessageValues;
 }
 
 export const TrackInnerRows = memo(
@@ -30,6 +32,7 @@ export const TrackInnerRows = memo(
     isDarkMode,
     invalidTrackIds,
     invalidTrackError,
+    invalidMessageValues,
   }: ITrackInnerProps) => {
     if (!tracks || !tracks.length) {
       return null;
@@ -51,6 +54,7 @@ export const TrackInnerRows = memo(
             isDarkMode={isDarkMode}
             invalidTrackIds={invalidTrackIds}
             invalidTrackError={invalidTrackError}
+            invalidMessageValues={invalidMessageValues}
           />
         ))}
       </>

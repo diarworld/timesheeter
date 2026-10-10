@@ -9,6 +9,7 @@ import { useMessage } from 'entities/locale/lib/hooks';
 import { yandexIssueApi } from 'entities/issue/yandex/model/yandex-api';
 import { getYandexIssueLifecycle } from 'entities/issue/yandex/lib/get-yandex-issue-lifecycle';
 import { TrackStartValidationError, validateTrackStart } from 'entities/track/common/lib/validate-track-start';
+import { getLifecycleMessageValues } from 'entities/track/common/lib/lifecycle-message-values';
 
 export function useUpdateYandexTrack(tracker: TTrackerConfig) {
   const [startUpdateMutation, { isLoading: isTrackUpdateLoading }] = yandexTrackApi.useUpdateYandexTrackMutation();
@@ -42,9 +43,10 @@ export function useUpdateYandexTrack(tracker: TTrackerConfig) {
             .catch(() => null);
 
           if (issue) {
+            const lifecycle = getYandexIssueLifecycle(issue);
             const validation = validateTrackStart({
               start: input.start,
-              lifecycle: getYandexIssueLifecycle(issue),
+              lifecycle,
               utcOffsetInMinutes,
             });
 
@@ -54,6 +56,7 @@ export function useUpdateYandexTrack(tracker: TTrackerConfig) {
                   validation.code === 'before-creation'
                     ? 'track.validation.beforeIssueCreation'
                     : 'track.validation.afterIssueClosure',
+                  getLifecycleMessageValues(lifecycle, utcOffsetInMinutes),
                 ),
               );
               throw new TrackStartValidationError(validation.code);

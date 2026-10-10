@@ -14,6 +14,7 @@ import { FieldItem } from 'features/form/ui/FieldItem';
 import { useFilters } from 'features/filters/lib/useFilters';
 import { validateHumanReadableDuration } from 'entities/track/common/lib/validate-human-readable-duration';
 import { validateTrackStart } from 'entities/track/common/lib/validate-track-start';
+import { getLifecycleMessageValues } from 'entities/track/common/lib/lifecycle-message-values';
 import { isYandexTrackerCfg, TTrackerConfig } from 'entities/tracker/model/types';
 import { TTrackFormCreateFields } from 'entities/track/common/ui/TrackFormCreate/types';
 import { IIssueTracksProps } from 'entities/track/common/ui/IssueTracks/IssueTracks';
@@ -61,6 +62,7 @@ export const TrackFormCreate: FC<TProps> = ({
                 result.code === 'before-creation'
                   ? 'track.validation.beforeIssueCreation'
                   : 'track.validation.afterIssueClosure',
+                getLifecycleMessageValues(lifecycle, utcOffsetInMinutes),
               );
         })()
       : undefined,

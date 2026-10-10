@@ -91,7 +91,10 @@ describe('useUpdateYandexTrack', () => {
     });
 
     expect(mockUpdateTrackMutation).not.toHaveBeenCalled();
-    expect(mockMessage).toHaveBeenCalledWith('track.validation.afterIssueClosure');
+    expect(mockMessage).toHaveBeenCalledWith('track.validation.afterIssueClosure', {
+      createdAt: '10.01.2025 08:00',
+      statusStartTime: '10.01.2025 10:00',
+    });
     expect(mockAntError).toHaveBeenCalledWith('track.validation.afterIssueClosure');
   });
 

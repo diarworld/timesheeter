@@ -23,7 +23,7 @@ type TTrackStartArgs = {
 // Some engines (e.g. Safari) fail to parse a no-colon offset, so we normalize it before `new Date`.
 const normalizeOffset = (iso: string): string => iso.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
 
-const parseTrackerInstant = (iso: string): number => {
+export const parseTrackerInstant = (iso: string): number => {
   const time = new Date(normalizeOffset(iso)).getTime();
   return Number.isNaN(time) ? NaN : time;
 };

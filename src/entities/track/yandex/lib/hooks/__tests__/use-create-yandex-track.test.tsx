@@ -81,7 +81,9 @@ describe('useCreateYandexTrack', () => {
 
     expect(mockCreateTrackMutation).not.toHaveBeenCalled();
     expect(mockDispatch).not.toHaveBeenCalled();
-    expect(mockMessage).toHaveBeenCalledWith('track.validation.beforeIssueCreation');
+    expect(mockMessage).toHaveBeenCalledWith('track.validation.beforeIssueCreation', {
+      createdAt: '10.01.2025 08:00',
+    });
     expect(mockAntError).toHaveBeenCalledWith('track.validation.beforeIssueCreation');
   });
 
@@ -106,7 +108,10 @@ describe('useCreateYandexTrack', () => {
     });
 
     expect(mockCreateTrackMutation).not.toHaveBeenCalled();
-    expect(mockMessage).toHaveBeenCalledWith('track.validation.afterIssueClosure');
+    expect(mockMessage).toHaveBeenCalledWith('track.validation.afterIssueClosure', {
+      createdAt: '10.01.2025 08:00',
+      statusStartTime: '10.01.2025 10:00',
+    });
   });
 
   it('calls the mutation for a valid start falling within the issue lifecycle', async () => {

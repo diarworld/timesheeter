@@ -1,6 +1,7 @@
 import { DateWrapper } from 'features/date/lib/DateWrapper';
 import { TTrack, TTrackInputEditForm } from 'entities/track/common/model/types';
 import { TTrackStartErrorCode } from 'entities/track/common/lib/validate-track-start';
+import { TLifecycleMessageValues } from 'entities/track/common/lib/lifecycle-message-values';
 import { memo } from 'react';
 import { useFilterValues } from 'features/filters/lib/useFilterValues';
 import { Typography } from 'antd';
@@ -16,10 +17,11 @@ interface ITrackColumnProps {
   isDarkMode: boolean;
   invalidTrackIds?: Set<number | string> | undefined;
   invalidTrackError?: TTrackStartErrorCode;
+  invalidMessageValues?: TLifecycleMessageValues;
 }
 
 export const TrackColumn = memo(
-  ({ track, date, issueId, isEdit, updateTrack, isDarkMode, invalidTrackIds, invalidTrackError }: ITrackColumnProps) => {
+  ({ track, date, issueId, isEdit, updateTrack, isDarkMode, invalidTrackIds, invalidTrackError, invalidMessageValues }: ITrackColumnProps) => {
     const { utcOffsetInMinutes } = useFilterValues();
     const isSameDay = DateWrapper.getDate({ date: track?.start, utcOffsetInMinutes }).isSame(date, 'day');
     const isInvalid = invalidTrackIds?.has(track.id) ?? false;
@@ -41,6 +43,7 @@ export const TrackColumn = memo(
         isDarkMode={isDarkMode}
         isInvalid={isInvalid}
         invalidTrackError={invalidTrackError}
+        invalidMessageValues={invalidMessageValues}
       />
     );
   },

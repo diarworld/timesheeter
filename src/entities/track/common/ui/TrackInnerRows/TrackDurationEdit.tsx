@@ -6,6 +6,7 @@ import { TrackCalendarSum } from 'entities/track/common/ui/TrackCalendarSum';
 import { DURATION_EMPTY } from 'entities/track/common/lib/constants';
 import { TTrack, TTrackInputEditForm } from 'entities/track/common/model/types';
 import type { TTrackStartErrorCode } from 'entities/track/common/lib/validate-track-start';
+import type { TLifecycleMessageValues } from 'entities/track/common/lib/lifecycle-message-values';
 import { useISOToHumanReadableDuration } from 'entities/track/common/lib/hooks/use-iso-to-human-readable-duration';
 import { humanReadableDurationToISO } from 'entities/track/common/lib/human-readable-duration-to-iso';
 import { useMessage } from 'entities/locale/lib/hooks';
@@ -67,10 +68,11 @@ interface ITrackDurationEditProps {
   isDarkMode: boolean;
   isInvalid?: boolean;
   invalidTrackError?: TTrackStartErrorCode;
+  invalidMessageValues?: TLifecycleMessageValues;
 }
 
 export const TrackDurationEdit = memo(
-  ({ trackItem, issueId, isEdit, updateTrack, isDarkMode, isInvalid = false, invalidTrackError }: ITrackDurationEditProps) => {
+  ({ trackItem, issueId, isEdit, updateTrack, isDarkMode, isInvalid = false, invalidTrackError, invalidMessageValues }: ITrackDurationEditProps) => {
     const message = useMessage();
     const [, setDurationError] = useState(false);
     const duration = trackItem?.duration || DURATION_EMPTY;
@@ -101,6 +103,7 @@ export const TrackDurationEdit = memo(
       invalidTrackError === 'before-creation'
         ? 'track.validation.beforeIssueCreation'
         : 'track.validation.afterIssueClosure',
+      invalidMessageValues,
     );
 
     const cell = (
