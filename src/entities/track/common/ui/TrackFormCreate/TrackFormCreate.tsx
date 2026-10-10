@@ -2,15 +2,19 @@ import { AutoCompleteProps, Button } from 'antd';
 import { useMessage } from 'entities/locale/lib/hooks';
 import { Message } from 'entities/locale/ui/Message';
 import { TTrackInputCreate } from 'entities/track/common/model/types';
-import React, { FC, ReactNode } from 'react';
+import { getYandexIssueLifecycle } from 'entities/issue/yandex/lib/get-yandex-issue-lifecycle';
+import { yandexIssueApi } from 'entities/issue/yandex/model/yandex-api';
+import React, { FC, ReactNode, useState } from 'react';
 import { Field, FieldInputProps, Form } from 'react-final-form';
 
 import { DateInputField } from 'features/form/ui/DateInputField';
 import { InputField } from 'features/form/ui/InputField';
 import { TextareaField } from 'features/form/ui/TextareaFeild';
 import { FieldItem } from 'features/form/ui/FieldItem';
+import { useFilters } from 'features/filters/lib/useFilters';
 import { validateHumanReadableDuration } from 'entities/track/common/lib/validate-human-readable-duration';
-import { TTrackerConfig } from 'entities/tracker/model/types';
+import { validateTrackStart } from 'entities/track/common/lib/validate-track-start';
+import { isYandexTrackerCfg, TTrackerConfig } from 'entities/tracker/model/types';
 import { TTrackFormCreateFields } from 'entities/track/common/ui/TrackFormCreate/types';
 import { IIssueTracksProps } from 'entities/track/common/ui/IssueTracks/IssueTracks';
 import styles from './TrackFormCreate.module.scss';
@@ -36,10 +40,30 @@ export const TrackFormCreate: FC<TProps> = ({
   renderIssuesSearchConnected,
 }) => {
   const message = useMessage();
+  const [selectedIssueKey, setSelectedIssueKey] = useState<string | undefined>(initialValues?.issueKey);
+  const { utcOffsetInMinutes } = useFilters();
+
+  const { data: yandexIssue } = yandexIssueApi.useGetYandexIssueQuery(
+    { issueIdOrKey: selectedIssueKey!, tracker },
+    { skip: !selectedIssueKey || !isYandexTrackerCfg(tracker) },
+  );
+  const lifecycle = yandexIssue ? getYandexIssueLifecycle(yandexIssue) : undefined;
 
   const validate = (fields: TTrackFormCreateFields) => ({
     duration: validateHumanReadableDuration(fields.duration) ? undefined : message('form.invalid.format'),
     issueKey: fields.issueKey ? undefined : message('form.invalid.empty'),
+    start: lifecycle
+      ? (() => {
+          const result = validateTrackStart({ start: fields.start, lifecycle, utcOffsetInMinutes });
+          return result.ok
+            ? undefined
+            : message(
+                result.code === 'before-creation'
+                  ? 'track.validation.beforeIssueCreation'
+                  : 'track.validation.afterIssueClosure',
+              );
+        })()
+      : undefined,
   });
 
   return (
@@ -54,6 +78,10 @@ export const TrackFormCreate: FC<TProps> = ({
                   <FieldItem label={message('issue.issueKey.title')} error={error}>
                     {renderIssuesSearchConnected({
                       ...fieldInput,
+                      onChange: (value) => {
+                        fieldInput.onChange(value);
+                        setSelectedIssueKey(value || undefined);
+                      },
                       tracker,
                       status: error ? ('error' as const) : undefined,
                       placeholder: message('issue.issueKey.placeholder'),
