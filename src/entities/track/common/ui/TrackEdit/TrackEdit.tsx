@@ -23,7 +23,12 @@ export interface ITrackEditProps {
   isTrackUpdateLoading: boolean;
   isEditTrackComment: boolean;
   className?: string;
-  updateTrack(input: Partial<TTrackInputEditForm>, issueIdOrKey?: string, trackId?: number | string): void;
+  updateTrack(
+    input: Partial<TTrackInputEditForm>,
+    issueIdOrKey?: string,
+    trackId?: number | string,
+    originalStart?: string,
+  ): void;
   spinnerClassName?(isLoading: boolean): string;
   deleteTrack(form: TTrackInputDelete): void;
 }
@@ -70,6 +75,7 @@ export const TrackEdit = ({
         },
         issueKey,
         trackId,
+        start,
       );
     }
   };
