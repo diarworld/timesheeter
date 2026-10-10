@@ -1,6 +1,9 @@
 import React, { FC, useCallback, useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useIssuesList } from 'entities/issue/yandex/lib/use-issues-list';
 import { usePinnedIssues } from 'entities/issue/common/lib/use-pinned-issues';
+import { yandexIssueApi } from 'entities/issue/yandex/model/yandex-api';
+import { computeIssueViolations } from 'entities/track/common/lib/compute-issue-violations';
+import { uniqArray } from 'shared/lib/utils';
 
 import { yandexTrackApi } from 'entities/track/yandex/model/yandex-api';
 import { TCurrentLocale } from 'entities/locale/model/types';
@@ -305,6 +308,30 @@ export const YandexTimesheet: FC<TProps> = ({
     tracker,
   });
 
+  const reportTeamMembers = useMemo(
+    () => (reportTeamId ? teams.find((t: ITeamForReports) => t.id === reportTeamId)?.members || [] : []),
+    [reportTeamId, teams],
+  );
+
+  const issueSummaryData = useMemo(
+    () => (reportType === 'issueSummary' ? transformTracksByIssue(userTracks, reportTeamMembers) : null),
+    [reportType, userTracks, reportTeamMembers],
+  );
+
+  const reportIssueKeys = useMemo(() => uniqArray((issueSummaryData?.rows ?? []).map((r) => r.issueKey)), [
+    issueSummaryData,
+  ]);
+
+  const { data: reportIssues } = yandexIssueApi.useGetYandexIssuesQuery(
+    { from, to, user: uId ?? '', language, includeIssues: reportIssueKeys, utcOffsetInMinutes, tracker },
+    { skip: reportType !== 'issueSummary' || reportIssueKeys.length === 0 || !uId },
+  );
+
+  const issueViolations = useMemo(
+    () => (reportIssues ? computeIssueViolations({ tracks: userTracks, issues: reportIssues, utcOffsetInMinutes }) : {}),
+    [reportIssues, userTracks, utcOffsetInMinutes],
+  );
+
   // Build issueMap for MonthCalendar
   const issueMap = useMemo(() => {
     if (!issues) return {};
@@ -367,13 +394,6 @@ export const YandexTimesheet: FC<TProps> = ({
       </div>
     );
   } else {
-    const reportTeamMembers = reportTeamId
-      ? teams.find((t: ITeamForReports) => t.id === reportTeamId)?.members || []
-      : [];
-
-    const issueSummaryData =
-      reportType === 'issueSummary' ? transformTracksByIssue(userTracks, reportTeamMembers) : null;
-
     content = (
       <div style={{ padding: '0 32px', textAlign: 'center' }}>
         <Spin spinning={loadingUserTracks}>
@@ -387,6 +407,7 @@ export const YandexTimesheet: FC<TProps> = ({
               to={to}
               utcOffsetInMinutes={utcOffsetInMinutes}
               showWeekends={showWeekends}
+              issueViolations={issueViolations}
             />
           ) : (
             <ReportsTable

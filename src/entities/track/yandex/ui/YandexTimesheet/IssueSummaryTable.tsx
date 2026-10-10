@@ -1,5 +1,5 @@
 import React from 'react';
-import { Table, Flex, Button, Avatar, Row, Progress, theme } from 'antd';
+import { Table, Flex, Button, Avatar, Row, Progress, theme, Badge, Popover } from 'antd';
 import { TYandexUser } from 'entities/user/yandex/model/types';
 import { TBusinessDurationData } from 'entities/track/common/model/types';
 import { isoDurationToBusinessMs } from 'entities/track/common/lib/iso-duration-to-business-ms';
@@ -13,6 +13,7 @@ import { Message } from 'entities/locale/ui/Message';
 import { ExportOutlined, UserOutlined, LinkOutlined } from '@ant-design/icons';
 import { useGetUserExtrasQuery } from 'entities/user/common/model/api';
 import { useRuntimeConfig } from 'shared/lib/useRuntimeConfig';
+import { TTrackStartErrorCode } from 'entities/track/common/lib/validate-track-start';
 import { TIssueSummaryRow } from 'entities/track/common/lib/transform-tracks-by-issue';
 import { getExpectedHoursForDay } from 'entities/track/common/lib/hooks/use-expected-hours-for-day';
 
@@ -54,6 +55,7 @@ type TIssueSummaryTableProps = {
   to: string;
   utcOffsetInMinutes: number | undefined;
   showWeekends: boolean;
+  issueViolations?: Record<string, TTrackStartErrorCode>;
 };
 
 export function IssueSummaryTable({
@@ -65,6 +67,7 @@ export function IssueSummaryTable({
   to,
   utcOffsetInMinutes,
   showWeekends,
+  issueViolations,
 }: TIssueSummaryTableProps) {
   if (DEBUG) {
     console.warn('[IssueSummaryTable] Render', {
@@ -122,6 +125,17 @@ export function IssueSummaryTable({
               >
                 {issueKey}
               </Button>
+              {issueViolations?.[issueKey] && (
+                <Popover
+                  content={message(
+                    issueViolations[issueKey] === 'before-creation'
+                      ? 'track.validation.beforeIssueCreation'
+                      : 'track.validation.afterIssueClosure',
+                  )}
+                >
+                  <Badge status="error" />
+                </Popover>
+              )}
             </Flex>
             {record.issueSummary &&
               (() => {
