@@ -249,6 +249,8 @@
   "track.start.title": "Start",
   "track.total.daily": "Total",
   "track.total.logged": "Total logged",
+  "track.validation.beforeIssueCreation": "The log date must be later than the issue creation date",
+  "track.validation.afterIssueClosure": "Time can only be logged between the issue creation date and the issue closing date",
   "report.issueSummary": "Issue Summary",
   "report.timeByDay": "Time by Day",
   "report.issue": "Issue",

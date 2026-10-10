@@ -8,6 +8,12 @@ export type TIssueStatus = {
   key: string;
 };
 
+export type TIssueLifecycle = {
+  createdAt: string;
+  statusKey: string;
+  statusStartTime: string | null;
+};
+
 export type TIssue = {
   id: string;
   key: string;
