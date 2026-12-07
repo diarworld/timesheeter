@@ -44,6 +44,8 @@ src/
 │       └── ui/            # Track calendar, forms, modals
 ├── features/              # Feature modules
 ├── lib/                   # Utilities and helpers
+│   ├── prisma.ts          # Prisma client singleton (server-side)
+│   └── tracker-user-sync.ts # Server-side sync of all Yandex Tracker users into the User table
 ├── pages/                 # Legacy pages (if any)
 ├── shared/                # Shared types, constants
 ├── widgets/               # Composed widgets
@@ -58,6 +60,7 @@ src/
 | `prisma/schema.prisma`  | Database schema (User, Team, Rule) |
 | `next.config.js`        | Next.js configuration              |
 | `middleware.ts`         | Auth middleware                    |
+| `src/instrumentation.ts`| Server-start hook: schedules the tracker user sync |
 | `src/app/providers.tsx` | React context providers            |
 | `src/app/store.ts`      | Redux store setup                  |
 | `src/entities/track/`   | Core timesheet tracking feature    |

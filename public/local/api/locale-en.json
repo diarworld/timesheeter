@@ -96,6 +96,7 @@
   "manage.team.queue.placeholder": "Search team from tracker queue",
   "manage.team.remove": "Remove",
   "manage.team.search": "Search team by name",
+  "manage.team.userSearch": "Search employee by name",
   "manage.team.title": "Team management",
   "manage.team.no.teams.message": "No teams available. Create your first team to get started.",
   "manage.team.view.manage.message": "You can view all teams you are a member of, but only manage teams you created.",

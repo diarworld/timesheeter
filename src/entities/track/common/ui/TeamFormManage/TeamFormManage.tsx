@@ -39,6 +39,14 @@ import { TeamCreateModal } from './TeamCreateModal';
 
 const { Text, Title } = Typography;
 
+type TDbUser = {
+  uid: string;
+  login: string;
+  email: string;
+  display: string;
+  position: string;
+};
+
 interface IUserDisplayWithPhotoProps {
   uid: number;
   login: string;
@@ -97,6 +105,15 @@ export const TeamFormManage: FC<TProps> = ({ _initialValues, tracker, isTrackCre
   >([]);
   const [teamSearchLoading, setTeamSearchLoading] = useState(false);
   const [selectedTeamIdToAdd, setSelectedTeamIdToAdd] = useState<string | null>(null);
+  const [userSearchOptions, setUserSearchOptions] = useState<
+    Array<{
+      value: number;
+      label: string;
+      user: TYandexUser;
+    }>
+  >([]);
+  const [userSearchLoading, setUserSearchLoading] = useState(false);
+  const [selectedUserToAdd, setSelectedUserToAdd] = useState<TYandexUser | null>(null);
   const [showRenameModal, setShowRenameModal] = useState(false);
   const [teamToRename, setTeamToRename] = useState<TTeam | null>(null);
   const [newTeamName, setNewTeamName] = useState('');
@@ -129,6 +146,8 @@ export const TeamFormManage: FC<TProps> = ({ _initialValues, tracker, isTrackCre
     setTeamQueueYT([]);
     setSelectedTeamIdToAdd(null);
     setTeamSearchOptions([]);
+    setUserSearchOptions([]);
+    setSelectedUserToAdd(null);
     setLdapValue('');
     _setLdapNumber('');
     setUserData(undefined);
@@ -793,6 +812,82 @@ export const TeamFormManage: FC<TProps> = ({ _initialValues, tracker, isTrackCre
     }
   };
 
+  const fetchUsers = debounce(async (search: string) => {
+    setUserSearchLoading(true);
+    try {
+      const res = await fetch(`/api/users/search?q=${encodeURIComponent(search)}`);
+      const data = await res.json();
+      setUserSearchOptions(
+        (data.users || []).map((u: TDbUser) => ({
+          value: Number(u.uid),
+          label: u.position ? `${u.display} — ${u.position}` : u.display,
+          user: {
+            uid: Number(u.uid),
+            login: u.login,
+            email: u.email,
+            display: u.display,
+            position: u.position,
+          } as TYandexUser,
+        })),
+      );
+    } finally {
+      setUserSearchLoading(false);
+    }
+  }, 400);
+
+  const handleUserSearchSelect = (uid: number | undefined) => {
+    if (uid === undefined) {
+      setSelectedUserToAdd(null);
+      return;
+    }
+    const option = userSearchOptions.find((o) => o.value === uid);
+    if (!option) {
+      setSelectedUserToAdd(null);
+      return;
+    }
+    if (currentTeam?.some((e: TYandexUser) => e.uid === uid)) {
+      setError(message('manage.team.add.duplicate'));
+      setSelectedUserToAdd(null);
+      return;
+    }
+    setError('');
+    setSelectedUserToAdd(option.user);
+  };
+
+  const handleAddUser = () => {
+    if (selectedUserToAdd && selectedTeamId) {
+      setIsModifyingTeam(true); // Mark that we're modifying team data
+      // Ensure user has a valid email
+      const userWithValidEmail = {
+        ...selectedUserToAdd,
+        email: selectedUserToAdd.email || `${selectedUserToAdd.login}@${process.env.COMPANY_DOMAIN || 'company.com'}`,
+      };
+      const newTeam = [...(currentTeam || []), userWithValidEmail];
+      const sorted = newTeam
+        .slice()
+        .sort((a: TYandexUser, b: TYandexUser) =>
+          (a.display || '').localeCompare(b.display || '', undefined, { sensitivity: 'base' }),
+        );
+      dispatch(track.actions.setTeam(sorted));
+
+      // Update team in teams array
+      if (teams) {
+        const teamIndex = teams.findIndex((t: TTeam) => t.id === selectedTeamId);
+        if (teamIndex !== -1) {
+          dispatch(
+            track.actions.updateTeam({
+              teamId: selectedTeamId,
+              updates: { members: sorted },
+            }),
+          );
+        }
+      }
+
+      // Reset all selected states after successfully adding member
+      resetSelectedStates();
+    }
+  };
+
   if (!teams || teams.length === 0) {
     return (
       <div>
@@ -927,6 +1022,34 @@ export const TeamFormManage: FC<TProps> = ({ _initialValues, tracker, isTrackCre
                       htmlType="button"
                       onClick={handleAdd}
                       // loading={isTrackCreateLoading || isLoading }
+                    >
+                      <Message id="manage.team.add" />
+                    </Button>
+                  </li>
+                  <li style={{ display: 'flex', marginBottom: 5 }}>
+                    <span style={{ flex: 1 }}>
+                      <Select
+                        showSearch
+                        allowClear
+                        className={styles.input}
+                        value={selectedUserToAdd?.uid}
+                        placeholder={message('manage.team.userSearch') || 'Search employee by name'}
+                        filterOption={false}
+                        onSearch={fetchUsers}
+                        onChange={handleUserSearchSelect}
+                        notFoundContent={userSearchLoading ? <Spin size="small" /> : null}
+                        style={{ width: '100%' }}
+                        options={userSearchOptions}
+                      />
+                    </span>
+                    <Button
+                      className={styles.input}
+                      style={{ marginLeft: 8 }}
+                      disabled={!selectedUserToAdd}
+                      type="primary"
+                      name="addUserSearch"
+                      htmlType="button"
+                      onClick={handleAddUser}
                     >
                       <Message id="manage.team.add" />
                     </Button>

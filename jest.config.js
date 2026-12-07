@@ -20,6 +20,7 @@ const config = {
         '^features/(.*)$': ['<rootDir>/src/features/$1'],
         '^pages/(.*)$': ['<rootDir>/src/pages/$1'],
         '^shared/(.*)$': ['<rootDir>/src/shared/$1'],
+        '^lib/(.*)$': ['<rootDir>/src/lib/$1'],
         '^widgets/(.*)$': ['<rootDir>/src/widgets/$1'],
         '^__mocks__/(.*)$': ['<rootDir>/src/__mocks__/$1'],
     },
