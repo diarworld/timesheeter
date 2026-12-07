@@ -404,6 +404,7 @@ export function TrackCalendarHeader({
                 <AIIcon style={{ fontSize: 20, marginTop: 10 }} />
               </Tooltip>
             ),
+            className: clsx(styles.assistantItem),
           },
         ]
       : []),

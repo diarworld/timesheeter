@@ -46,3 +46,9 @@
     padding: 0 8px;
   }
 }
+
+// The AI-assistant item: kill the antd hover/selected underline — the icon
+// must not get the blue bottom border on hover.
+.assistantItem::after {
+  display: none !important;
+}
