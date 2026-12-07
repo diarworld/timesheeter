@@ -14,6 +14,24 @@ describe('buildAssistantSystemPrompt', () => {
     expect(prompt).toContain('никогда не вставляй иероглифы');
   });
 
+  it('guides the quick-hint scenarios', () => {
+    const prompt = buildAssistantSystemPrompt({ today: '2026-12-08' });
+    // queues come from the user's worklogs, not the static list
+    expect(prompt).toContain('собери уникальные очереди из ключей задач');
+    // analyze, not list
+    expect(prompt).toContain('Просто список — плохой ответ');
+    // worklog description quality
+    expect(prompt).toContain('Оценивай качество описаний, а не объём');
+  });
+
+  it('assigns created issues to the creator and asks for queue/description', () => {
+    const prompt = buildAssistantSystemPrompt({ today: '2026-12-08' });
+    expect(prompt).toContain('Если очередь не названа — спроси');
+    expect(prompt).toContain('предложи краткое описание');
+    expect(prompt).toContain('передавай assignee = login из get_current_user прямо в create_issue');
+    expect(prompt).toContain('не полагайся на дефолтного исполнителя очереди');
+  });
+
   it('explains worklog duration format and confirmation-free mutations', () => {
     const prompt = buildAssistantSystemPrompt({ today: '2026-12-08' });
     expect(prompt).toContain('PT1H30M');

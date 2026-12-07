@@ -174,6 +174,7 @@ async function streamGpustackTurn(
   mcpHeaders: TTrackerMcpHeaders,
   send: (event: Record<string, unknown>) => void,
   signal: AbortSignal,
+  toolChoice: 'auto' | 'required' = 'auto',
 ): Promise<TStreamedAssistantTurn> {
   const timeoutSignal = AbortSignal.timeout(GPUSTACK_TURN_TIMEOUT_MS);
   const composedSignal = typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeoutSignal]) : signal;
@@ -189,7 +190,7 @@ async function streamGpustackTurn(
       stream: true,
       max_tokens: MAX_OUTPUT_TOKENS,
       chat_template_kwargs: { enable_thinking: ENABLE_THINKING },
-      ...(tools.length > 0 ? { tools } : {}),
+      ...(tools.length > 0 ? { tools, tool_choice: toolChoice } : {}),
     }),
     signal: composedSignal,
   });
@@ -328,10 +329,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     let lastTurnHadToolCalls = false;
     let mutatingToolCalls = 0;
-    let hallucinationNudged = false;
+    let hallucinationNudges = 0;
+    let nextToolChoice: 'auto' | 'required' = 'auto';
     for (let iteration = 0; iteration < MAX_ITERATIONS; iteration += 1) {
       if (closed) return;
-      const turn = await streamGpustackTurn(apiMessages, tools, mcpHeaders, send, abortController.signal);
+      const turn = await streamGpustackTurn(
+        apiMessages,
+        tools,
+        mcpHeaders,
+        send,
+        abortController.signal,
+        nextToolChoice,
+      );
+      nextToolChoice = 'auto';
       lastTurnHadToolCalls = turn.toolCalls.length > 0;
       mutatingToolCalls += turn.toolCalls.filter((tc) => isMutatingTool(tc.name)).length;
 
@@ -339,22 +349,26 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         // The model sometimes claims a mutation succeeded ("Готово, id
         // записи: 1530552") without calling any tool, pattern-matching
         // similar exchanges in the resent history (observed live: the
-        // claimed worklog id did not exist in Tracker). When the user asked
-        // for a change and the assistant asserts success with zero mutating
-        // tool calls in this exchange, force one real attempt.
+        // claimed worklog id did not exist in Tracker, and a claimed
+        // created issue key belonged to someone else's issue). When the
+        // user asked for a change and the assistant asserts success with
+        // zero mutating tool calls in this exchange, force real tool calls.
         if (
-          !hallucinationNudged &&
+          hallucinationNudges < 2 &&
           mutatingToolCalls === 0 &&
           MUTATION_INTENT_RE.test(lastUser.content) &&
           MUTATION_CLAIM_RE.test(turn.content)
         ) {
-          hallucinationNudged = true;
+          hallucinationNudges += 1;
           send({ type: 'reset_content' });
           apiMessages.push({
             role: 'system',
             content:
-              'Ты сообщил об успешном выполнении действия, но не вызывал ни одного инструмента в этом обмене. Похожие записи в истории диалога не являются доказательством действия. Вызови нужный инструмент сейчас (create_worklog, update_worklog, delete_worklog, update_issue, transition_issue, add_comment — по смыслу запроса) и только после его результата подтверждай выполнение. Если действие невозможно, прямо скажи об этом.',
+              'Ты сообщил об успешном выполнении действия, но не вызывал ни одного инструмента в этом обмене. Похожие записи в истории диалога не являются доказательством действия. Вызови нужный инструмент сейчас (create_worklog, update_worklog, delete_worklog, create_issue, update_issue, transition_issue, add_comment — по смыслу запроса) и только после его результата подтверждай выполнение. Если действие невозможно, прямо скажи об этом.',
           });
+          // A text-only retry pattern-matches the history and hallucinates
+          // again, so the next model turn is forced to emit a tool call.
+          nextToolChoice = 'required';
           continue;
         }
         break;

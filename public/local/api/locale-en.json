@@ -325,9 +325,9 @@
   "assistant.clear": "Clear history",
   "assistant.clear.confirm": "Clear chat history?",
   "assistant.cleanup.hint": "The history has {count} messages — the context keeps growing, and old answers from other topics can confuse the assistant. Start a fresh topic: clear the history.",
-  "assistant.hint.queues": "Show my queues",
-  "assistant.hint.myIssues": "My open issues",
-  "assistant.hint.weekWorklogs": "How much time did I log this week",
+  "assistant.hint.queues": "Show queues I worked with in the last month",
+  "assistant.hint.myIssues": "Analyze my open issues",
+  "assistant.hint.weekWorklogs": "Check my worklog descriptions for this week",
   "assistant.hint.createIssue": "Create issue \"Verify deployment\"",
   "assistant.status.thinking": "Thinking…",
   "assistant.status.tool": "Calling {name}…"
