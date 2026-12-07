@@ -8,6 +8,12 @@ describe('buildAssistantSystemPrompt', () => {
     expect(prompt).toContain('i.ivanov');
   });
 
+  it('forbids non-Russian scripts in answers', () => {
+    const prompt = buildAssistantSystemPrompt({ today: '2026-12-08' });
+    expect(prompt).toContain('только русские буквы и латиница');
+    expect(prompt).toContain('никогда не вставляй иероглифы');
+  });
+
   it('explains worklog duration format and confirmation-free mutations', () => {
     const prompt = buildAssistantSystemPrompt({ today: '2026-12-08' });
     expect(prompt).toContain('PT1H30M');
