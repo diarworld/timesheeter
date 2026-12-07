@@ -108,23 +108,36 @@ describe('searchWorklogs', () => {
     expect(JSON.parse((init as RequestInit).body as string).createdBy).toBe('9000000000152820');
   });
 
-  it('falls back to find_user when /v3/users misses the author', async () => {
+  it('answers "me" and the caller login from the current-user identity without extra requests', async () => {
+    mockFetch((url) => (url.includes('/worklog/_search') ? { body: [] } : undefined));
+    const currentUser = { login: '60073101', uid: '9000000000152705' };
+
+    for (const author of ['me', 'ME', '60073101']) {
+      (global.fetch as jest.Mock).mockClear();
+      await searchWorklogs({ startFrom: '2026-12-01', startTo: '2026-12-07', author }, {}, undefined, currentUser);
+      const [, init] = (global.fetch as jest.Mock).mock.calls.find(([, i]) =>
+        String((i as RequestInit).body).includes('createdBy'),
+      );
+      expect(JSON.parse((init as RequestInit).body as string).createdBy).toBe('9000000000152705');
+    }
+    // no /v3/users or find_user traffic at all
+    expect((global.fetch as jest.Mock).mock.calls.filter(([u]) => String(u).includes('/v3/users'))).toHaveLength(0);
+    expect(findUserMock).not.toHaveBeenCalled();
+  });
+
+  it('falls back to find_user when /v3/users misses the author (numeric login)', async () => {
+    // Real MCP shape: human-readable line followed by the JSON payload.
     findUserMock.mockResolvedValue({
-      text: JSON.stringify({ users: [{ id: '9000000000152820', display: 'Елена Кущенко' }], exactMatchIds: [] }),
+      text: 'Found 1 matching users.\n{"users":[{"id":"9000000000152705","display":"Дмитрий Ибрагимов"}],"exactMatchIds":["9000000000152705"]}',
       isError: false,
     });
     mockFetch((url) =>
-      url.endsWith('/v3/users/9000000000152820')
-        ? { body: { uid: '9000000000152820', login: '60115244', display: 'Елена Кущенко' } }
-        : undefined,
+      url.endsWith('/v3/users/9000000000152705') ? { body: { uid: '9000000000152705', login: '60073101' } } : undefined,
     );
 
-    const result = await searchWorklogs(
-      { startFrom: '2026-12-01', startTo: '2026-12-07', author: 'Елена Кущенко' },
-      {},
-    );
+    const result = await searchWorklogs({ startFrom: '2026-12-01', startTo: '2026-12-07', author: '60073101' }, {});
     expect(result.total).toBe(0);
-    expect(findUserMock).toHaveBeenCalledWith('find_user', { query: 'Елена Кущенко' }, {}, undefined);
+    expect(findUserMock).toHaveBeenCalledWith('find_user', { query: '60073101' }, {}, undefined);
   });
 
   it('throws an actionable error when the author cannot be resolved', async () => {

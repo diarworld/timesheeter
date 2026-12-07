@@ -24,6 +24,12 @@ export type TSearchWorklogsArgs = {
   author?: string;
 };
 
+/** Identity of the user the assistant is chatting with, taken from /v3/myself. */
+export type TSearchWorklogsUser = {
+  login?: string;
+  uid?: string;
+};
+
 export type TWorklogRecord = {
   issue: string;
   start: string;
@@ -73,15 +79,25 @@ async function fetchUser(
 }
 
 /**
- * Resolves an author (login, display fragment, or foreign-format id) to the
- * Tracker uid that the worklog _search createdBy filter accepts: first via
- * /v3/users/{value} (logins resolve there), then via the find_user MCP tool.
+ * Resolves an author to the Tracker uid that the worklog _search createdBy
+ * filter accepts. The literal "me" and the caller's own login are answered
+ * from the /v3/myself identity without extra requests. Everything else goes
+ * through /v3/users/{value} first (logins resolve there, but numeric logins
+ * are treated as uids and 404), then through the find_user MCP tool.
  */
 export async function resolveAuthorUid(
   author: string,
   headers: Record<string, string>,
   signal?: TAbortSignal,
+  currentUser?: TSearchWorklogsUser,
 ): Promise<string> {
+  if (currentUser?.uid) {
+    const normalized = author.trim().toLowerCase();
+    const ownLogin = currentUser.login?.toLowerCase();
+    if (normalized === 'me' || (ownLogin && normalized === ownLogin)) {
+      return currentUser.uid;
+    }
+  }
   const direct = await fetchUser(author, headers, signal);
   if (direct?.uid !== undefined && direct.uid !== null) {
     return String(direct.uid);
@@ -89,11 +105,17 @@ export async function resolveAuthorUid(
   try {
     const found = await callTrackerTool('find_user', { query: author }, headers, signal);
     type TFindUserPayload = { users?: Array<{ id?: string }>; exactMatchIds?: string[] };
+    // callTrackerTool flattens the MCP content array ("Found N matching users."
+    // followed by the JSON payload), so parse the JSON object inside the text
+    // instead of the whole string.
     let parsed: TFindUserPayload | null = null;
-    try {
-      parsed = JSON.parse(found.text) as TFindUserPayload;
-    } catch {
-      parsed = null;
+    const jsonStart = found.text.indexOf('{');
+    if (jsonStart >= 0) {
+      try {
+        parsed = JSON.parse(found.text.slice(jsonStart)) as TFindUserPayload;
+      } catch {
+        parsed = null;
+      }
     }
     const candidate = parsed?.exactMatchIds?.[0] ?? parsed?.users?.find((u) => typeof u.id === 'string')?.id;
     if (candidate) {
@@ -104,7 +126,7 @@ export async function resolveAuthorUid(
     // find_user unavailable or returned nothing — fall through to the error.
   }
   throw new Error(
-    `Не удалось определить пользователя "${author}" для фильтра списаний. Передавай author как логин из get_current_user или find_user, а не uid из других ответов.`,
+    `Не удалось определить пользователя "${author}" для фильтра списаний. Для себя передавай author: "me", для других — логин из find_user.`,
   );
 }
 
@@ -120,10 +142,11 @@ export async function searchWorklogs(
   args: TSearchWorklogsArgs,
   headers: Record<string, string>,
   signal?: TAbortSignal,
+  currentUser?: TSearchWorklogsUser,
 ): Promise<TSearchWorklogsResult> {
   const body: Record<string, unknown> = { start: { from: args.startFrom, to: args.startTo } };
   if (args.author) {
-    body.createdBy = await resolveAuthorUid(args.author, headers, signal);
+    body.createdBy = await resolveAuthorUid(args.author, headers, signal, currentUser);
   }
 
   const res = await fetch(`${TRACKER_WORKLOG_SEARCH_URL}?perPage=${MAX_RECORDS}`, {

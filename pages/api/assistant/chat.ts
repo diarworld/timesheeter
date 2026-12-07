@@ -27,7 +27,7 @@ const SEARCH_WORKLOGS_TOOL = {
         author: {
           type: 'string',
           description:
-            'Author LOGIN to filter by: the login from get_current_user for the caller, or a login from find_user. Never pass numeric ids or uids from other tool responses — they are rejected. Omit for the whole organization.',
+            'Author filter. Pass the literal string "me" for the user themself (recommended — the server knows their uid). For other people pass their login from find_user. Never pass numeric ids or uids from other tool responses — they are rejected. Omit for the whole organization.',
         },
       },
       required: ['startFrom', 'startTo'],
@@ -95,12 +95,18 @@ function buildMcpHeaders(token: string, orgId: unknown, isCloud: unknown): TTrac
   return headers;
 }
 
-async function getCurrentUser(mcpHeaders: TTrackerMcpHeaders): Promise<{ login?: string; display?: string }> {
+async function getCurrentUser(
+  mcpHeaders: TTrackerMcpHeaders,
+): Promise<{ login?: string; display?: string; uid?: string }> {
   try {
     const res = await fetch('https://api.tracker.yandex.net/v3/myself', { headers: mcpHeaders });
     if (!res.ok) return {};
-    const data = (await res.json()) as { login?: string; display?: string };
-    return { login: data?.login, display: data?.display };
+    const data = (await res.json()) as { login?: string; display?: string; uid?: number | string };
+    return {
+      login: data?.login,
+      display: data?.display,
+      uid: data?.uid === undefined || data?.uid === null ? undefined : String(data.uid),
+    };
   } catch {
     return {};
   }
@@ -310,6 +316,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
               validateWorklogSearchArgs(args),
               mcpHeaders,
               abortController.signal,
+              { login: myself.login, uid: myself.uid },
             );
             resultText = JSON.stringify(worklogResult);
           } else {
