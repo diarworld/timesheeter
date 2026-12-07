@@ -688,54 +688,56 @@ export const TeamFormManage: FC<TProps> = ({ _initialValues, tracker, isTrackCre
   };
 
   const handleCreateTeam = async (teamData: TTeamFormManageCreate) => {
-    if (self) {
-      try {
-        // Always create empty teams - the creator will be added as the only member
-        const members = [self];
+    if (!self) {
+      messageApi.error(message('manage.team.create.error'));
+      return;
+    }
+    try {
+      // Always create empty teams - the creator will be added as the only member
+      const members = [self];
 
-        const res = await fetch('/api/team', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-user-id': self.uid.toString(),
-            'x-user-email': self.email,
-            'x-user-display': self.display ? encodeURIComponent(self.display) : '',
-          },
-          body: JSON.stringify({ ...teamData, members }),
-        });
+      const res = await fetch('/api/team', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': self.uid.toString(),
+          'x-user-email': self.email,
+          'x-user-display': self.display ? encodeURIComponent(self.display) : '',
+        },
+        body: JSON.stringify({ ...teamData, members }),
+      });
 
-        if (res.ok) {
-          const data = await res.json();
-          if (data.teamId) {
-            const newTeam: TTeam = {
-              id: data.teamId,
-              name: teamData.name,
-              creatorId: self.uid.toString(),
-              members: members,
-              isActive: false,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            };
+      if (res.ok) {
+        const data = await res.json();
+        if (data.teamId) {
+          const newTeam: TTeam = {
+            id: data.teamId,
+            name: teamData.name,
+            creatorId: self.uid.toString(),
+            members: members,
+            isActive: false,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          };
 
-            dispatch(track.actions.addTeam(newTeam));
-            dispatch(track.actions.setSelectedTeamId(newTeam.id));
-            dispatch(track.actions.setTeam(newTeam.members));
-            setShowCreateModal(false);
+          dispatch(track.actions.addTeam(newTeam));
+          dispatch(track.actions.setSelectedTeamId(newTeam.id));
+          dispatch(track.actions.setTeam(newTeam.members));
+          setShowCreateModal(false);
 
-            // Show success message
-            messageApi.success(message('manage.team.create.success', { name: teamData.name }));
-          }
-        } else {
-          const errorData = await res.json();
-          console.error('Error creating team:', errorData);
-
-          // Show error message to user
-          messageApi.error(message('manage.team.create.error'));
+          // Show success message
+          messageApi.success(message('manage.team.create.success', { name: teamData.name }));
         }
-      } catch (error) {
-        console.error('Error creating team:', error);
+      } else {
+        const errorData = await res.json();
+        console.error('Error creating team:', errorData);
+
+        // Show error message to user
         messageApi.error(message('manage.team.create.error'));
       }
+    } catch (error) {
+      console.error('Error creating team:', error);
+      messageApi.error(message('manage.team.create.error'));
     }
   };
 
@@ -803,6 +805,14 @@ export const TeamFormManage: FC<TProps> = ({ _initialValues, tracker, isTrackCre
             <Message id="manage.team.create" />
           </Button>
         </Space>
+        <TeamCreateModal
+          visible={showCreateModal}
+          onCancel={() => setShowCreateModal(false)}
+          onSubmit={handleCreateTeam}
+          loading={false}
+          initialMembers={[]}
+        />
+        {contextHolder}
       </div>
     );
   }
