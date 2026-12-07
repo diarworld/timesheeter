@@ -41,6 +41,8 @@ import { TYandexUser } from 'entities/user/yandex/model/types';
 import { ReportsTable } from './ReportsTable';
 import { IssueSummaryTable } from './IssueSummaryTable';
 import { transformTracksByIssue } from 'entities/track/common/lib/transform-tracks-by-issue';
+import { useYandexUser } from 'entities/user/yandex/hooks/use-yandex-user';
+import { buildAssistantScreenContext } from 'lib/assistant-screen-context';
 import { Select, Space, Radio, RadioChangeEvent } from 'antd';
 import { Typography } from 'antd';
 import { useMessage } from 'entities/locale/lib/hooks';
@@ -318,9 +320,34 @@ export const YandexTimesheet: FC<TProps> = ({
     [reportType, userTracks, reportTeamMembers],
   );
 
-  const reportIssueKeys = useMemo(() => uniqArray((issueSummaryData?.rows ?? []).map((r) => r.issueKey)), [
-    issueSummaryData,
-  ]);
+  // Screen snapshot for the AI assistant: what the user currently sees
+  // (tab, period, selected user, board issues, worklogs, report data).
+  const reportTeam = useMemo(() => teams.find((t: ITeamForReports) => t.id === reportTeamId), [teams, reportTeamId]);
+  const { user: selectedYandexUser } = useYandexUser(tracker, userIdFromFilter, loginFromFilter);
+  const assistantScreenContext = useMemo(
+    () =>
+      buildAssistantScreenContext({
+        tab: currentMenuKey,
+        from,
+        to,
+        user: selectedYandexUser
+          ? { uid: selectedYandexUser.uid, login: selectedYandexUser.login, display: selectedYandexUser.display }
+          : null,
+        issues,
+        tracksData,
+        report: {
+          type: reportType,
+          team: reportTeam ? { id: reportTeam.id, name: reportTeam.name, members: reportTeam.members } : null,
+          issueSummaryRows: issueSummaryData?.rows,
+        },
+      }),
+    [currentMenuKey, from, to, selectedYandexUser, issues, tracksData, reportType, reportTeam, issueSummaryData],
+  );
+
+  const reportIssueKeys = useMemo(
+    () => uniqArray((issueSummaryData?.rows ?? []).map((r) => r.issueKey)),
+    [issueSummaryData],
+  );
 
   const { data: reportIssues } = yandexIssueApi.useGetYandexIssuesQuery(
     { from, to, user: uId ?? '', language, includeIssues: reportIssueKeys, utcOffsetInMinutes, tracker },
@@ -328,7 +355,8 @@ export const YandexTimesheet: FC<TProps> = ({
   );
 
   const issueViolations = useMemo(
-    () => (reportIssues ? computeIssueViolations({ tracks: userTracks, issues: reportIssues, utcOffsetInMinutes }) : {}),
+    () =>
+      reportIssues ? computeIssueViolations({ tracks: userTracks, issues: reportIssues, utcOffsetInMinutes }) : {},
     [reportIssues, userTracks, utcOffsetInMinutes],
   );
 
@@ -431,6 +459,7 @@ export const YandexTimesheet: FC<TProps> = ({
         isEdit={isEdit}
         tracker={tracker}
         isDarkMode={isDarkMode}
+        assistantScreenContext={assistantScreenContext}
         setIsDarkMode={setIsDarkMode}
         filters={(() => {
           switch (currentMenuKey) {

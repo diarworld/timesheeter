@@ -22,6 +22,7 @@ import { useFilters } from 'features/filters/lib/useFilters';
 import { CalendarExportModal } from 'entities/track/common/ui/CalendarExportModal';
 import { TTrackerConfig, isYandexTrackerCfg } from 'entities/tracker/model/types';
 import { AIIcon } from 'components/Icons/AI';
+import { TAssistantScreenContext } from 'lib/assistant-screen-context';
 
 const AssistantChatDrawer = dynamic(() => import('components/AssistantChat/AssistantChatDrawer'), { ssr: false });
 
@@ -58,6 +59,8 @@ interface ITrackCalendarHeaderProps {
   onMenuChange: (key: string) => void;
   isDarkMode: boolean;
   setIsDarkMode: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Screen snapshot for the AI assistant (Yandex tracker only). */
+  assistantScreenContext?: TAssistantScreenContext | null;
 }
 
 // Move UserAvatar and UserInfo outside the component to avoid unstable nested components
@@ -186,6 +189,7 @@ export function TrackCalendarHeader({
   onMenuChange,
   isDarkMode,
   setIsDarkMode,
+  assistantScreenContext,
 }: ITrackCalendarHeaderProps) {
   const message = useMessage();
   const { message: antdMessage } = App.useApp();
@@ -488,6 +492,7 @@ export function TrackCalendarHeader({
           onClose={() => setAssistantOpen(false)}
           orgId={tracker.orgId}
           isCloud={tracker.isCloud}
+          screenContext={assistantScreenContext}
         />
       )}
 

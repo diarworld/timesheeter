@@ -1,6 +1,6 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, useEffect } from 'react';
 import { Avatar, Button, Collapse, Drawer, Input, Popconfirm, Space, Spin, Tag, Typography, theme } from 'antd';
 import { ClearOutlined, SendOutlined, StopOutlined, ToolOutlined } from '@ant-design/icons';
 import clsx from 'clsx';
@@ -8,6 +8,7 @@ import { AIIcon } from 'components/Icons/AI';
 import { useMessage } from 'entities/locale/lib/hooks';
 import { yandexTrackApi } from 'entities/track/yandex/model/yandex-api';
 import { isMutatingTool } from 'lib/tracker-mcp';
+import { TAssistantScreenContext } from 'lib/assistant-screen-context';
 import { useAppDispatch } from 'shared/lib/hooks';
 
 import styles from './AssistantChat.module.scss';
@@ -21,6 +22,8 @@ export interface IAssistantChatDrawerProps {
   onClose: () => void;
   orgId?: string;
   isCloud?: boolean;
+  /** Snapshot of what the user currently sees on screen; sent with every request. */
+  screenContext?: TAssistantScreenContext | null;
 }
 
 type TToolCallUi = {
@@ -82,7 +85,7 @@ function saveHistory(messages: TChatUiMessage[]): void {
   }
 }
 
-export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistantChatDrawerProps) {
+export function AssistantChatDrawer({ open, onClose, orgId, isCloud, screenContext }: IAssistantChatDrawerProps) {
   const message = useMessage();
   const dispatch = useAppDispatch();
   const { token } = theme.useToken();
@@ -92,6 +95,12 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  // Always send the latest screen snapshot: the parent re-renders on every
+  // filter/tab/data change and the ref keeps the freshest value by send time.
+  const screenContextRef = useRef<TAssistantScreenContext | null | undefined>(screenContext);
+  useEffect(() => {
+    screenContextRef.current = screenContext;
+  }, [screenContext]);
 
   if (open && !historyLoaded) {
     setHistoryLoaded(true);
@@ -169,7 +178,12 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
       const res = await fetch('/api/assistant/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: historyForApi, orgId, isCloud }),
+        body: JSON.stringify({
+          messages: historyForApi,
+          orgId,
+          isCloud,
+          screenContext: screenContextRef.current ?? undefined,
+        }),
         signal: controller.signal,
       });
       if (!res.ok || !res.body) {

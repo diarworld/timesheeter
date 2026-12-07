@@ -18,6 +18,7 @@ import {
   TTrackerMcpHeaders,
 } from 'lib/tracker-mcp';
 import { searchWorklogs, validateWorklogSearchArgs } from 'lib/tracker-worklog-search';
+import { formatAssistantScreenContext, sanitizeAssistantScreenContext } from 'lib/assistant-screen-context';
 
 // Guard against hallucinated mutations: the user asks for a change and the
 // model asserts success without any mutating tool call in the exchange.
@@ -259,7 +260,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(401).json({ error: 'No access_token provided' });
   }
 
-  const { messages, orgId, isCloud } = req.body ?? {};
+  const { messages, orgId, isCloud, screenContext } = req.body ?? {};
   const history = sanitizeHistory(messages);
   const lastUser = [...history].reverse().find((m) => m.role === 'user');
   if (!lastUser) {
@@ -306,11 +307,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     abortController.abort();
   });
 
-  const systemPrompt = buildAssistantSystemPrompt({
+  let systemPrompt = buildAssistantSystemPrompt({
     ...buildMoscowDateContext(),
     userName: myself.display,
     userLogin: myself.login,
   });
+
+  // Snapshot of what the user currently sees (tab, period, selected user,
+  // board issues, worklogs) — built client-side, validated server-side.
+  const sanitizedScreenContext = sanitizeAssistantScreenContext(screenContext);
+  if (sanitizedScreenContext) {
+    systemPrompt += `\n\n${formatAssistantScreenContext(sanitizedScreenContext)}`;
+  }
 
   const apiMessages: TApiMessage[] = [
     { role: 'system', content: systemPrompt },
