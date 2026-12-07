@@ -384,12 +384,7 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
 
   return (
     <Drawer
-      title={
-        <Space size={8}>
-          <Avatar size={24} src={AVATAR_SRC} icon={<AIIcon style={{ color: token.colorPrimary, fontSize: 12 }} />} />
-          <span>{message('assistant.title')}</span>
-        </Space>
-      }
+      title={message('assistant.title')}
       placement="right"
       width={480}
       open={open}
