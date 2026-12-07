@@ -25,6 +25,7 @@ src/
 │   ├── providers.tsx       # React providers (Redux, Antd, etc.)
 │   └── store.ts           # Redux store configuration
 ├── components/            # Reusable UI components
+│   ├── AssistantChat/     # Tracker AI assistant chat drawer (SSE streaming, MCP tool calls)
 │   ├── DatePicker/        # Custom date picker with stories
 │   ├── RangePicker/       # Date range picker
 │   ├── Text/              # Text component with MDX support
@@ -45,6 +46,9 @@ src/
 ├── features/              # Feature modules
 ├── lib/                   # Utilities and helpers
 │   ├── prisma.ts          # Prisma client singleton (server-side)
+│   ├── assistant-prompt.ts    # System prompt for the Tracker AI assistant
+│   ├── assistant-stream.ts    # Pure helpers: SSE splitting, tool_call delta merging
+│   ├── tracker-mcp.ts     # Thin MCP client for the Yandex Tracker MCP server (allowlist of 17 tools)
 │   └── tracker-user-sync.ts # Server-side sync of all Yandex Tracker users into the User table
 ├── pages/                 # Legacy pages (if any)
 ├── shared/                # Shared types, constants
@@ -61,9 +65,20 @@ src/
 | `next.config.js`        | Next.js configuration              |
 | `middleware.ts`         | Auth middleware                    |
 | `instrumentation.ts`   | Server-start hook (project root — Next.js requirement with root `pages/`): schedules the tracker user sync |
+| `pages/api/assistant/chat.ts` | AI assistant endpoint: SSE agent loop over GPUStack (tool calling) + Tracker MCP |
 | `src/app/providers.tsx` | React context providers            |
 | `src/app/store.ts`      | Redux store setup                  |
 | `src/entities/track/`   | Core timesheet tracking feature    |
+
+## Tracker AI Assistant
+
+Chat assistant (branch `ai-assistant`) that manages Yandex Tracker through the official MCP server. Button in `TrackCalendarHeader` (`AIIcon`, next to the theme switch, Yandex tracker only) opens `src/components/AssistantChat/AssistantChatDrawer.tsx`.
+
+- **Flow:** client POSTs history to `pages/api/assistant/chat.ts` → server validates the `access_token` cookie via `/v3/myself` → agent loop (max 8 iterations) streams from GPUStack `/v1/chat/completions` with tool schemas → `tool_calls` are executed against `https://mcp.tracker.yandex.net/mcp` (`src/lib/tracker-mcp.ts`) with the user's OAuth token + `X-Cloud-Org-ID`/`X-Org-ID` → results fed back → final answer streamed as SSE (`{content|reasoning|tool_call|tool_result|done|error}`).
+- **Tools:** only an allowlist of 17 MCP tools (`ALLOWED_TOOLS` in `src/lib/tracker-mcp.ts`): issues CRUD + transitions, worklogs, comments, queues/fields/users reference. The full MCP catalog (~70 tools) would eat the model context.
+- **Env vars** (server-only, in `.env`): `GPUSTACK_BASE_URL` (default `https://gpustack.data.lmru.tech/v1`), `GPUSTACK_API_KEY`, `GPUSTACK_DEFAULT_MODEL` (default `default-chat`); optional `TRACKER_MCP_URL`.
+- **Mutations run immediately** (no confirmation step) — every tool call is displayed in the chat as a card. History is kept in localStorage (`timesheeter.assistant.chat.history`, 50 messages); only `role: user/assistant` + content is resent to the API.
+- **Turbopack note:** css-module `:global {}` blocks with nested selectors break `next dev --turbopack`; use per-selector `:global(p)` form.
 
 ## Documentation
 
