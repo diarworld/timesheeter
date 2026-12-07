@@ -324,6 +324,7 @@
   "assistant.tool.result": "Результат",
   "assistant.clear": "Очистить историю",
   "assistant.clear.confirm": "Очистить историю чата?",
+  "assistant.cleanup.hint": "В истории {count} сообщений — контекст растёт, а старые ответы и другие темы могут сбивать ассистента. Начните новую тему: очистите историю.",
   "assistant.hint.queues": "Покажи мои очереди",
   "assistant.hint.myIssues": "Мои открытые задачи",
   "assistant.hint.weekWorklogs": "Сколько времени я списал за эту неделю",

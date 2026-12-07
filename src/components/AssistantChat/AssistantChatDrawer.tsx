@@ -1,7 +1,7 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useMemo, useRef, useState, useEffect } from 'react';
-import { Avatar, Button, Collapse, Drawer, Input, Popconfirm, Space, Spin, Tag, Typography, theme } from 'antd';
+import { Alert, Avatar, Button, Collapse, Drawer, Input, Popconfirm, Space, Spin, Tag, Typography, theme } from 'antd';
 import { ClearOutlined, SendOutlined, StopOutlined, ToolOutlined } from '@ant-design/icons';
 import clsx from 'clsx';
 import { AIIcon } from 'components/Icons/AI';
@@ -9,6 +9,13 @@ import { useMessage } from 'entities/locale/lib/hooks';
 import { yandexTrackApi } from 'entities/track/yandex/model/yandex-api';
 import { isMutatingTool } from 'lib/tracker-mcp';
 import { TAssistantScreenContext } from 'lib/assistant-screen-context';
+import {
+  HINT_MIN_MESSAGES,
+  loadHintedAtCount,
+  resetHintedAtCount,
+  saveHintedAtCount,
+  shouldShowCleanupHint,
+} from './cleanup-hint';
 import { useAppDispatch } from 'shared/lib/hooks';
 
 import styles from './AssistantChat.module.scss';
@@ -95,6 +102,12 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud, screenConte
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  // Cleanup reminder: the whole history is resent to the model, so remind
+  // the user to start a fresh topic once it grows (HINT_MIN_MESSAGES), and
+  // again every HINT_REPEAT_EVERY messages after a dismissal. The count
+  // survives drawer remounts (destroyOnClose) via localStorage.
+  const [hintedAtCount, setHintedAtCount] = useState(() => loadHintedAtCount());
+  const showCleanupHint = shouldShowCleanupHint(messages.length, hintedAtCount);
   // Always send the latest screen snapshot: the parent re-renders on every
   // filter/tab/data change and the ref keeps the freshest value by send time.
   const screenContextRef = useRef<TAssistantScreenContext | null | undefined>(screenContext);
@@ -285,6 +298,13 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud, screenConte
   const handleClear = () => {
     setMessages([]);
     saveHistory([]);
+    setHintedAtCount(0);
+    resetHintedAtCount();
+  };
+
+  const dismissCleanupHint = () => {
+    setHintedAtCount(messages.length);
+    saveHintedAtCount(messages.length);
   };
 
   const hints = useMemo(
@@ -453,6 +473,27 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud, screenConte
         {messages.map((msg, index) => renderMessage(msg, index === messages.length - 1))}
         <div ref={messagesEndRef} />
       </div>
+      {showCleanupHint && messages.length >= HINT_MIN_MESSAGES && (
+        <Alert
+          type="info"
+          showIcon
+          closable
+          onClose={dismissCleanupHint}
+          message={message('assistant.cleanup.hint', { count: messages.length })}
+          action={
+            <Popconfirm
+              title={message('assistant.clear.confirm')}
+              onConfirm={handleClear}
+              okText={message('assistant.clear')}
+              okButtonProps={{ danger: true }}
+            >
+              <Button size="small" danger>
+                {message('assistant.clear')}
+              </Button>
+            </Popconfirm>
+          }
+        />
+      )}
       <div className={styles.inputArea}>
         <Input.TextArea
           value={inputValue}
