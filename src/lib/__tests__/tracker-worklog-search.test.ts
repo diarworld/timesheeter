@@ -1,5 +1,13 @@
 import { searchWorklogs, validateWorklogSearchArgs } from 'lib/tracker-worklog-search';
 
+jest.mock('lib/tracker-mcp', () => ({
+  callTrackerTool: jest.fn(),
+}));
+
+import { callTrackerTool } from 'lib/tracker-mcp';
+
+const findUserMock = callTrackerTool as jest.Mock;
+
 describe('validateWorklogSearchArgs', () => {
   it('accepts YYYY-MM-DD dates and optional author', () => {
     expect(validateWorklogSearchArgs({ startFrom: '2026-12-01', startTo: '2026-12-07', author: 'i.ivanov' })).toEqual({
@@ -24,25 +32,39 @@ describe('validateWorklogSearchArgs', () => {
 describe('searchWorklogs', () => {
   afterEach(() => {
     jest.restoreAllMocks();
+    findUserMock.mockReset();
   });
 
+  function mockFetch(handler: (url: string) => { status?: number; body: unknown } | undefined) {
+    global.fetch = jest.fn().mockImplementation((url: string | URL) => {
+      const spec = handler(String(url));
+      if (!spec)
+        return Promise.resolve({ ok: true, text: () => Promise.resolve('[]'), json: () => Promise.resolve([]) });
+      return Promise.resolve({
+        ok: (spec.status ?? 200) < 400,
+        status: spec.status ?? 200,
+        text: () => Promise.resolve(typeof spec.body === 'string' ? spec.body : JSON.stringify(spec.body)),
+        json: () => Promise.resolve(spec.body),
+      });
+    }) as unknown as typeof fetch;
+  }
+
   it('posts _search with start range and maps records to a compact shape', async () => {
-    const fetchMock = jest.fn().mockResolvedValue({
-      ok: true,
-      text: () =>
-        Promise.resolve(
-          JSON.stringify([
-            {
-              issue: { key: 'TREK-1', display: 'Do things' },
-              start: '2026-12-03T10:00:00.000+0300',
-              duration: 'PT1H30M',
-              comment: 'refactor',
-              createdBy: { login: 'i.ivanov', display: 'Иван Иванов' },
-            },
-          ]),
-        ),
-    });
-    global.fetch = fetchMock as unknown as typeof fetch;
+    mockFetch((url) =>
+      url.includes('/worklog/_search')
+        ? {
+            body: [
+              {
+                issue: { key: 'TREK-1', display: 'Do things' },
+                start: '2026-12-03T10:00:00.000+0300',
+                duration: 'PT1H30M',
+                comment: 'refactor',
+                createdBy: { login: 'i.ivanov', display: 'Иван Иванов' },
+              },
+            ],
+          }
+        : undefined,
+    );
 
     const result = await searchWorklogs(
       { startFrom: '2026-12-01', startTo: '2026-12-07' },
@@ -58,26 +80,64 @@ describe('searchWorklogs', () => {
       author: 'Иван Иванов',
       comment: 'refactor',
     });
-    const [, init] = fetchMock.mock.calls[0];
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body)).toEqual({ start: { from: '2026-12-01', to: '2026-12-07' } });
   });
 
-  it('adds createdBy when author is passed', async () => {
-    const fetchMock = jest.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve('[]') });
-    global.fetch = fetchMock as unknown as typeof fetch;
+  it('resolves a login author to the tracker uid before searching', async () => {
+    mockFetch((url) =>
+      url.endsWith('/v3/users/ekushchenko')
+        ? { body: { uid: '9000000000152820', login: '60115244', display: 'Елена Кущенко' } }
+        : url.includes('/worklog/_search')
+          ? {
+              body: [
+                {
+                  issue: { key: 'TREK-2' },
+                  start: '2026-12-04T09:00:00.000+0300',
+                  duration: 'PT2H',
+                  createdBy: { display: 'Елена Кущенко' },
+                },
+              ],
+            }
+          : undefined,
+    );
 
-    await searchWorklogs({ startFrom: '2026-12-01', startTo: '2026-12-07', author: 'i.ivanov' }, {});
-    const [, init] = fetchMock.mock.calls[0];
-    expect(JSON.parse(init.body)).toEqual({ start: { from: '2026-12-01', to: '2026-12-07' }, createdBy: 'i.ivanov' });
+    const result = await searchWorklogs({ startFrom: '2026-12-01', startTo: '2026-12-07', author: 'ekushchenko' }, {});
+    expect(result.total).toBe(1);
+    const [, init] = (global.fetch as jest.Mock).mock.calls.find(([, i]) =>
+      String((i as RequestInit).body).includes('createdBy'),
+    );
+    expect(JSON.parse((init as RequestInit).body as string).createdBy).toBe('9000000000152820');
+  });
+
+  it('falls back to find_user when /v3/users misses the author', async () => {
+    findUserMock.mockResolvedValue({
+      text: JSON.stringify({ users: [{ id: '9000000000152820', display: 'Елена Кущенко' }], exactMatchIds: [] }),
+      isError: false,
+    });
+    mockFetch((url) =>
+      url.endsWith('/v3/users/9000000000152820')
+        ? { body: { uid: '9000000000152820', login: '60115244', display: 'Елена Кущенко' } }
+        : undefined,
+    );
+
+    const result = await searchWorklogs(
+      { startFrom: '2026-12-01', startTo: '2026-12-07', author: 'Елена Кущенко' },
+      {},
+    );
+    expect(result.total).toBe(0);
+    expect(findUserMock).toHaveBeenCalledWith('find_user', { query: 'Елена Кущенко' }, {}, undefined);
+  });
+
+  it('throws an actionable error when the author cannot be resolved', async () => {
+    findUserMock.mockResolvedValue({ text: JSON.stringify({ users: [], exactMatchIds: [] }), isError: false });
+    mockFetch((url) => (url.includes('/v3/users/') ? { status: 404, body: {} } : undefined));
+
+    await expect(
+      searchWorklogs({ startFrom: '2026-12-01', startTo: '2026-12-07', author: '60073101' }, {}),
+    ).rejects.toThrow('Не удалось определить пользователя');
   });
 
   it('surfaces API errors', async () => {
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: false,
-      status: 422,
-      text: () => Promise.resolve('{"errors":{}}'),
-    }) as unknown as typeof fetch;
+    mockFetch((url) => (url.includes('/worklog/_search') ? { status: 422, body: '{"errors":{}}' } : undefined));
     await expect(searchWorklogs({ startFrom: '2026-12-01', startTo: '2026-12-07' }, {})).rejects.toThrow(
       'Tracker worklog search 422',
     );

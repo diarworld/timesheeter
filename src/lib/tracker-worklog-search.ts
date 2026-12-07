@@ -6,9 +6,16 @@
  * did I log this week" extremely expensive. The REST endpoint filters by the
  * spent date across the whole organization in a single request, so the
  * assistant route exposes it as an extra tool.
+ *
+ * The createdBy filter only accepts Tracker uids (the ones /v3/users returns);
+ * logins and foreign id flavors are rejected with 422, so an author given as a
+ * login is resolved to a uid here before searching.
  */
 
-const TRACKER_WORKLOG_SEARCH_URL = 'https://api.tracker.yandex.net/v3/worklog/_search';
+import { callTrackerTool } from 'lib/tracker-mcp';
+
+const TRACKER_API_BASE = 'https://api.tracker.yandex.net/v3';
+const TRACKER_WORKLOG_SEARCH_URL = `${TRACKER_API_BASE}/worklog/_search`;
 const MAX_RECORDS = 1000;
 
 export type TSearchWorklogsArgs = {
@@ -43,6 +50,64 @@ export function validateWorklogSearchArgs(args: Record<string, unknown>): TSearc
   return { startFrom, startTo, author };
 }
 
+type TAbortSignal = RequestInit['signal'];
+
+type TTrackerUser = {
+  uid?: string | number;
+  login?: string;
+  display?: string;
+};
+
+async function fetchUser(
+  idOrLogin: string,
+  headers: Record<string, string>,
+  signal?: TAbortSignal,
+): Promise<TTrackerUser | null> {
+  const res = await fetch(`${TRACKER_API_BASE}/users/${encodeURIComponent(idOrLogin)}`, { headers, signal });
+  if (!res.ok) return null;
+  try {
+    return (await res.json()) as TTrackerUser;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves an author (login, display fragment, or foreign-format id) to the
+ * Tracker uid that the worklog _search createdBy filter accepts: first via
+ * /v3/users/{value} (logins resolve there), then via the find_user MCP tool.
+ */
+export async function resolveAuthorUid(
+  author: string,
+  headers: Record<string, string>,
+  signal?: TAbortSignal,
+): Promise<string> {
+  const direct = await fetchUser(author, headers, signal);
+  if (direct?.uid !== undefined && direct.uid !== null) {
+    return String(direct.uid);
+  }
+  try {
+    const found = await callTrackerTool('find_user', { query: author }, headers, signal);
+    type TFindUserPayload = { users?: Array<{ id?: string }>; exactMatchIds?: string[] };
+    let parsed: TFindUserPayload | null = null;
+    try {
+      parsed = JSON.parse(found.text) as TFindUserPayload;
+    } catch {
+      parsed = null;
+    }
+    const candidate = parsed?.exactMatchIds?.[0] ?? parsed?.users?.find((u) => typeof u.id === 'string')?.id;
+    if (candidate) {
+      const user = await fetchUser(candidate, headers, signal);
+      if (user?.uid !== undefined && user.uid !== null) return String(user.uid);
+    }
+  } catch {
+    // find_user unavailable or returned nothing — fall through to the error.
+  }
+  throw new Error(
+    `Не удалось определить пользователя "${author}" для фильтра списаний. Передавай author как логин из get_current_user или find_user, а не uid из других ответов.`,
+  );
+}
+
 type TRawWorklog = {
   issue?: { key?: string; display?: string };
   start?: string;
@@ -54,10 +119,12 @@ type TRawWorklog = {
 export async function searchWorklogs(
   args: TSearchWorklogsArgs,
   headers: Record<string, string>,
-  signal?: RequestInit['signal'],
+  signal?: TAbortSignal,
 ): Promise<TSearchWorklogsResult> {
   const body: Record<string, unknown> = { start: { from: args.startFrom, to: args.startTo } };
-  if (args.author) body.createdBy = args.author;
+  if (args.author) {
+    body.createdBy = await resolveAuthorUid(args.author, headers, signal);
+  }
 
   const res = await fetch(`${TRACKER_WORKLOG_SEARCH_URL}?perPage=${MAX_RECORDS}`, {
     method: 'POST',

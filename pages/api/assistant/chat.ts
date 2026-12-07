@@ -27,7 +27,7 @@ const SEARCH_WORKLOGS_TOOL = {
         author: {
           type: 'string',
           description:
-            'Optional author login to filter by (use get_current_user().login for the caller). Omit for the whole organization.',
+            'Author LOGIN to filter by: the login from get_current_user for the caller, or a login from find_user. Never pass numeric ids or uids from other tool responses — they are rejected. Omit for the whole organization.',
         },
       },
       required: ['startFrom', 'startTo'],
