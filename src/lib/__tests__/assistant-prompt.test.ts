@@ -21,6 +21,12 @@ describe('buildAssistantSystemPrompt', () => {
     expect(prompt).toContain('не вызывай list_issue_worklogs');
   });
 
+  it('requires a real tool call for every mutation even after similar past actions', () => {
+    const prompt = buildAssistantSystemPrompt({ today: '2026-12-08' });
+    expect(prompt).toContain('только реальным вызовом инструмента');
+    expect(prompt).toContain('Никогда не пиши «Готово»');
+  });
+
   it('pins the current week bounds so the model does not compute them itself', () => {
     const prompt = buildAssistantSystemPrompt({
       today: '2026-12-09',

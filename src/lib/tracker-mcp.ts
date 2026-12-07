@@ -60,6 +60,27 @@ export const ALLOWED_TOOLS: readonly string[] = [
 
 const allowedToolsSet = new Set<string>(ALLOWED_TOOLS);
 
+/**
+ * Tools that change Tracker data. After a successful call the client
+ * invalidates the RTK Query 'Track' tags so the timesheet calendar
+ * refetches without a page reload.
+ */
+export const MUTATING_TOOLS: readonly string[] = [
+  'create_issue',
+  'update_issue',
+  'transition_issue',
+  'add_comment',
+  'create_worklog',
+  'update_worklog',
+  'delete_worklog',
+];
+
+const mutatingToolsSet = new Set<string>(MUTATING_TOOLS);
+
+export function isMutatingTool(name: string): boolean {
+  return mutatingToolsSet.has(name);
+}
+
 let toolsCache: { at: number; tools: TToolSchema[] } | null = null;
 const TOOLS_CACHE_TTL_MS = 60 * 60 * 1000;
 

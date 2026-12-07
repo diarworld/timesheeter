@@ -10,8 +10,19 @@ import {
   TToolCallAccumulated,
   TToolCallFragmentAcc,
 } from 'lib/assistant-stream';
-import { callTrackerTool, fetchTrackerTools, getAllowedToolSchemas, TTrackerMcpHeaders } from 'lib/tracker-mcp';
+import {
+  callTrackerTool,
+  fetchTrackerTools,
+  getAllowedToolSchemas,
+  isMutatingTool,
+  TTrackerMcpHeaders,
+} from 'lib/tracker-mcp';
 import { searchWorklogs, validateWorklogSearchArgs } from 'lib/tracker-worklog-search';
+
+// Guard against hallucinated mutations: the user asks for a change and the
+// model asserts success without any mutating tool call in the exchange.
+const MUTATION_INTENT_RE = /(созда|запиш|удал|измен|перевед|добав|закр|откр|верн|назнач|простав|переимен)/i;
+const MUTATION_CLAIM_RE = /(готово|выполнено|созда[нл]|записал|списан[оа]|удалил|удал[её]н|перев[её]л|id записи)/i;
 
 const SEARCH_WORKLOGS_TOOL = {
   type: 'function',
@@ -308,12 +319,36 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   try {
     let lastTurnHadToolCalls = false;
+    let mutatingToolCalls = 0;
+    let hallucinationNudged = false;
     for (let iteration = 0; iteration < MAX_ITERATIONS; iteration += 1) {
       if (closed) return;
       const turn = await streamGpustackTurn(apiMessages, tools, mcpHeaders, send, abortController.signal);
       lastTurnHadToolCalls = turn.toolCalls.length > 0;
+      mutatingToolCalls += turn.toolCalls.filter((tc) => isMutatingTool(tc.name)).length;
 
       if (!lastTurnHadToolCalls) {
+        // The model sometimes claims a mutation succeeded ("Готово, id
+        // записи: 1530552") without calling any tool, pattern-matching
+        // similar exchanges in the resent history (observed live: the
+        // claimed worklog id did not exist in Tracker). When the user asked
+        // for a change and the assistant asserts success with zero mutating
+        // tool calls in this exchange, force one real attempt.
+        if (
+          !hallucinationNudged &&
+          mutatingToolCalls === 0 &&
+          MUTATION_INTENT_RE.test(lastUser.content) &&
+          MUTATION_CLAIM_RE.test(turn.content)
+        ) {
+          hallucinationNudged = true;
+          send({ type: 'reset_content' });
+          apiMessages.push({
+            role: 'system',
+            content:
+              'Ты сообщил об успешном выполнении действия, но не вызывал ни одного инструмента в этом обмене. Похожие записи в истории диалога не являются доказательством действия. Вызови нужный инструмент сейчас (create_worklog, update_worklog, delete_worklog, update_issue, transition_issue, add_comment — по смыслу запроса) и только после его результата подтверждай выполнение. Если действие невозможно, прямо скажи об этом.',
+          });
+          continue;
+        }
         break;
       }
 

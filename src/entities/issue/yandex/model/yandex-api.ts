@@ -15,6 +15,7 @@ export const yandexIssueApi = api.injectEndpoints({
   overrideExisting: true,
   endpoints: (build) => ({
     getYandexIssue: build.query<TYandexIssue, TGetIssueParams>({
+      providesTags: ['Issue'],
       query: ({ issueIdOrKey, tracker }) => ({
         url: yandexIssueEndpoints.issue(issueIdOrKey),
         headers: getTrackerHeaders(tracker),
@@ -22,6 +23,7 @@ export const yandexIssueApi = api.injectEndpoints({
       }),
     }),
     getYandexIssues: build.query<TYandexIssue[], TGetIssuesParams>({
+      providesTags: ['Issue'],
       async queryFn(arg, _, __, fetchWithBQ) {
         return fetchAllPages(
           (page) =>
@@ -46,6 +48,7 @@ export const yandexIssueApi = api.injectEndpoints({
       { issues: TYandexIssue[]; totalPages: number },
       TGetIssuesParams & { page: number }
     >({
+      providesTags: ['Issue'],
       async queryFn(arg, _, __, fetchWithBQ) {
         const result = await fetchWithBQ({
           url: yandexIssueEndpoints.issues,

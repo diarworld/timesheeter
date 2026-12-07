@@ -6,6 +6,9 @@ import { ClearOutlined, SendOutlined, StopOutlined, ToolOutlined } from '@ant-de
 import clsx from 'clsx';
 import { AIIcon } from 'components/Icons/AI';
 import { useMessage } from 'entities/locale/lib/hooks';
+import { yandexTrackApi } from 'entities/track/yandex/model/yandex-api';
+import { isMutatingTool } from 'lib/tracker-mcp';
+import { useAppDispatch } from 'shared/lib/hooks';
 
 import styles from './AssistantChat.module.scss';
 
@@ -39,7 +42,7 @@ type TChatUiMessage = {
 };
 
 type TSseEvent = {
-  type: 'content' | 'reasoning' | 'tool_call' | 'tool_result' | 'done' | 'error';
+  type: 'content' | 'reasoning' | 'tool_call' | 'tool_result' | 'reset_content' | 'done' | 'error';
   text?: string;
   id?: string;
   name?: string;
@@ -81,6 +84,7 @@ function saveHistory(messages: TChatUiMessage[]): void {
 
 export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistantChatDrawerProps) {
   const message = useMessage();
+  const dispatch = useAppDispatch();
   const { token } = theme.useToken();
   const [messages, setMessages] = useState<TChatUiMessage[]>([]);
   const [inputValue, setInputValue] = useState('');
@@ -138,6 +142,7 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
   const handleSend = async (rawText: string) => {
     const text = rawText.trim();
     if (!text || isLoading) return;
+    let hadSuccessfulMutation = false;
 
     setInputValue('');
     const userMessage: TChatUiMessage = { id: createId(), role: 'user', content: text };
@@ -204,6 +209,9 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
             });
             scrollToBottom();
           } else if (event.type === 'tool_result') {
+            if (!event.isError && isMutatingTool(event.name ?? '')) {
+              hadSuccessfulMutation = true;
+            }
             upsertToolCall(assistantId, {
               id: event.id ?? '',
               name: event.name ?? '',
@@ -213,6 +221,10 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
               running: false,
             });
             scrollToBottom();
+          } else if (event.type === 'reset_content') {
+            // The route detected a hallucinated mutation claim and is
+            // retrying with a forced tool call — drop the streamed text.
+            patchAssistantMessage(assistantId, { content: '' });
           } else if (event.type === 'error') {
             patchAssistantMessage(assistantId, { error: event.message ?? 'Unknown error' });
           }
@@ -226,6 +238,14 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
     } finally {
       abortRef.current = null;
       setIsLoading(false);
+      // Mutating calls (worklogs, issues, transitions, comments) change what
+      // the timesheet calendar shows. Tracker's worklog _search index lags
+      // ~2.5 s behind mutations (measured live), so invalidate with a delay
+      // after the exchange finishes — an immediate refetch returns stale
+      // data and RTK Query would cache it.
+      if (hadSuccessfulMutation) {
+        window.setTimeout(() => dispatch(yandexTrackApi.util.invalidateTags(['Track', 'Issue'])), 3000);
+      }
       setMessages((prev) => {
         const next = prev
           .map((m) =>
