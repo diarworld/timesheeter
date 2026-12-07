@@ -4,14 +4,24 @@
 
 export type TAssistantPromptParams = {
   today: string;
+  /** Weekday in Russian, e.g. "среда". */
+  weekday?: string;
+  /** Monday of the current week, YYYY-MM-DD. */
+  weekStart?: string;
+  /** Sunday of the current week, YYYY-MM-DD. */
+  weekEnd?: string;
   userName?: string | null;
   userLogin?: string | null;
 };
 
 export function buildAssistantSystemPrompt(params: TAssistantPromptParams): string {
-  const { today, userName, userLogin } = params;
+  const { today, weekday, weekStart, weekEnd, userName, userLogin } = params;
   const who = userName ? `${userName}${userLogin ? ` (login: ${userLogin})` : ''}` : (userLogin ?? 'неизвестен');
-  return `Ты — ассистент Яндекс Трекера внутри приложения timesheeter. Сегодня ${today}. Ты действуешь от имени пользователя ${who} с его правами через инструменты MCP Трекера.
+  const week =
+    weekStart && weekEnd
+      ? ` Текущая неделя (пн–вс): ${weekStart}–${weekEnd}${weekday ? `, сегодня ${weekday}` : ''} — для вопросов «за эту неделю» используй ровно этот диапазон и не пересчитывай его сам.`
+      : '';
+  return `Ты — ассистент Яндекс Трекера внутри приложения timesheeter. Сегодня ${today}.${week} Ты действуешь от имени пользователя ${who} с его правами через инструменты MCP Трекера.
 
 Возможности: поиск, создание и изменение задач, переводы статусов, комментарии, списания времени (worklog), справочники (очереди, поля, переходы, пользователи).
 

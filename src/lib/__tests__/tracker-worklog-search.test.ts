@@ -149,6 +149,19 @@ describe('searchWorklogs', () => {
     ).rejects.toThrow('Не удалось определить пользователя');
   });
 
+  it('widens date-only bounds to full days (bare to= would drop the last day)', async () => {
+    mockFetch((url) => (url.includes('/worklog/_search') ? { body: [] } : undefined));
+
+    await searchWorklogs({ startFrom: '2026-12-01', startTo: '2026-12-07' }, {});
+    const [, init] = (global.fetch as jest.Mock).mock.calls.find(([, i]) =>
+      String((i as RequestInit).body).includes('start'),
+    );
+    expect(JSON.parse((init as RequestInit).body as string).start).toEqual({
+      from: '2026-12-01T00:00:00',
+      to: '2026-12-07T23:59:59',
+    });
+  });
+
   it('surfaces API errors', async () => {
     mockFetch((url) => (url.includes('/worklog/_search') ? { status: 422, body: '{"errors":{}}' } : undefined));
     await expect(searchWorklogs({ startFrom: '2026-12-01', startTo: '2026-12-07' }, {})).rejects.toThrow(

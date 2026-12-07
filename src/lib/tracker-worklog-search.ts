@@ -144,7 +144,13 @@ export async function searchWorklogs(
   signal?: TAbortSignal,
   currentUser?: TSearchWorklogsUser,
 ): Promise<TSearchWorklogsResult> {
-  const body: Record<string, unknown> = { start: { from: args.startFrom, to: args.startTo } };
+  // The API treats a bare date in `to` as midnight of that day, so a
+  // same-day or week-end range silently drops records logged during that
+  // day (verified: from=to=2026-12-08 finds nothing for a 06:00 UTC record,
+  // while to=...T23:59:59 finds it). Widen date-only bounds to full days.
+  const body: Record<string, unknown> = {
+    start: { from: `${args.startFrom}T00:00:00`, to: `${args.startTo}T23:59:59` },
+  };
   if (args.author) {
     body.createdBy = await resolveAuthorUid(args.author, headers, signal, currentUser);
   }

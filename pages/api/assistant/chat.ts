@@ -112,6 +112,29 @@ async function getCurrentUser(
   }
 }
 
+/**
+ * Current date, weekday and Monday–Sunday bounds in Europe/Moscow so the
+ * model never computes "this week" (or "today") by itself — it kept
+ * answering that the week started today.
+ */
+function buildMoscowDateContext(): { today: string; weekday: string; weekStart: string; weekEnd: string } {
+  const now = new Date();
+  const today = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Europe/Moscow',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+  const weekday = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', weekday: 'long' }).format(now);
+  const [year, month, day] = today.split('-').map(Number);
+  const monday = new Date(Date.UTC(year, month - 1, day));
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  const sunday = new Date(monday);
+  sunday.setUTCDate(sunday.getUTCDate() + 6);
+  const fmt = (d: Date) => d.toISOString().slice(0, 10);
+  return { today, weekday, weekStart: fmt(monday), weekEnd: fmt(sunday) };
+}
+
 type TGpustackDelta = {
   content?: string;
   reasoning?: string;
@@ -273,7 +296,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   });
 
   const systemPrompt = buildAssistantSystemPrompt({
-    today: new Date().toISOString().slice(0, 10),
+    ...buildMoscowDateContext(),
     userName: myself.display,
     userLogin: myself.login,
   });

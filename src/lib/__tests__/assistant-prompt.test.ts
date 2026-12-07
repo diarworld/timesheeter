@@ -21,6 +21,17 @@ describe('buildAssistantSystemPrompt', () => {
     expect(prompt).toContain('не вызывай list_issue_worklogs');
   });
 
+  it('pins the current week bounds so the model does not compute them itself', () => {
+    const prompt = buildAssistantSystemPrompt({
+      today: '2026-12-09',
+      weekday: 'среда',
+      weekStart: '2026-12-07',
+      weekEnd: '2026-12-13',
+    });
+    expect(prompt).toContain('Текущая неделя (пн–вс): 2026-12-07–2026-12-13, сегодня среда');
+    expect(prompt).toContain('не пересчитывай его сам');
+  });
+
   it('falls back to login only when display name is missing', () => {
     const prompt = buildAssistantSystemPrompt({ today: '2026-12-08', userLogin: 'i.ivanov' });
     expect(prompt).toContain('i.ivanov');
