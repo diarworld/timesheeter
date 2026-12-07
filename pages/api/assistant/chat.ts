@@ -1,0 +1,299 @@
+import type { NextApiRequest, NextApiResponse } from 'next';
+import * as cookie from 'cookie';
+import { buildAssistantSystemPrompt } from 'lib/assistant-prompt';
+import {
+  applyToolCallFragments,
+  parseToolCallArgs,
+  splitSseData,
+  toolCallsFromAccumulator,
+  truncateText,
+  TToolCallAccumulated,
+  TToolCallFragmentAcc,
+} from 'lib/assistant-stream';
+import { callTrackerTool, fetchTrackerTools, getAllowedToolSchemas, TTrackerMcpHeaders } from 'lib/tracker-mcp';
+
+const GPUSTACK_BASE_URL = process.env.GPUSTACK_BASE_URL || 'https://gpustack.data.lmru.tech/v1';
+const GPUSTACK_API_KEY = process.env.GPUSTACK_API_KEY;
+const GPUSTACK_MODEL = process.env.GPUSTACK_DEFAULT_MODEL || 'default-chat';
+
+const MAX_ITERATIONS = 8;
+const MAX_TOOL_RESULT_CHARS_FOR_MODEL = 8000;
+const MAX_TOOL_RESULT_CHARS_FOR_UI = 700;
+const MAX_HISTORY_MESSAGES = 40;
+const MAX_MESSAGE_CHARS = 12000;
+
+type TIncomingMessage = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+const isChatMessage = (m: unknown): m is TIncomingMessage => {
+  if (typeof m !== 'object' || m === null) return false;
+  const candidate = m as Partial<TIncomingMessage>;
+  return (candidate.role === 'user' || candidate.role === 'assistant') && typeof candidate.content === 'string';
+};
+
+type TApiMessage = {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string | null;
+  tool_calls?: Array<{
+    id: string;
+    type: 'function';
+    function: { name: string; arguments: string };
+  }>;
+  tool_call_id?: string;
+};
+
+type TStreamedAssistantTurn = {
+  content: string;
+  toolCalls: TToolCallAccumulated[];
+  finishReason: string | null;
+};
+
+function sanitizeHistory(messages: unknown): TIncomingMessage[] {
+  if (!Array.isArray(messages)) return [];
+  return messages
+    .filter(isChatMessage)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_MESSAGE_CHARS) }))
+    .slice(-MAX_HISTORY_MESSAGES);
+}
+
+function buildMcpHeaders(token: string, orgId: unknown, isCloud: unknown): TTrackerMcpHeaders {
+  const headers: TTrackerMcpHeaders = { Authorization: `OAuth ${token}` };
+  if (typeof orgId === 'string' && orgId) {
+    headers[isCloud ? 'X-Cloud-Org-ID' : 'X-Org-ID'] = orgId;
+  }
+  return headers;
+}
+
+async function getCurrentUser(mcpHeaders: TTrackerMcpHeaders): Promise<{ login?: string; display?: string }> {
+  try {
+    const res = await fetch('https://api.tracker.yandex.net/v3/myself', { headers: mcpHeaders });
+    if (!res.ok) return {};
+    const data = (await res.json()) as { login?: string; display?: string };
+    return { login: data?.login, display: data?.display };
+  } catch {
+    return {};
+  }
+}
+
+type TGpustackDelta = {
+  content?: string;
+  reasoning?: string;
+  tool_calls?: Array<{
+    index?: number;
+    id?: string;
+    function?: { name?: string; arguments?: string };
+  }>;
+};
+
+type TGpustackSseChunk = {
+  choices?: Array<{
+    finish_reason?: string | null;
+    delta?: TGpustackDelta;
+  }>;
+};
+
+/**
+ * Runs one GPUStack streaming completion, forwarding content/reasoning deltas
+ * to the client as they arrive and collecting tool_call fragments.
+ */
+async function streamGpustackTurn(
+  apiMessages: TApiMessage[],
+  tools: unknown[],
+  mcpHeaders: TTrackerMcpHeaders,
+  send: (event: Record<string, unknown>) => void,
+  signal: AbortSignal,
+): Promise<TStreamedAssistantTurn> {
+  const res = await fetch(`${GPUSTACK_BASE_URL}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${GPUSTACK_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: GPUSTACK_MODEL,
+      messages: apiMessages,
+      stream: true,
+      tools,
+    }),
+    signal,
+  });
+  if (!res.ok || !res.body) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`GPUStack ${res.status}: ${body.slice(0, 300)}`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let content = '';
+  let finishReason: string | null = null;
+  const toolCallsAcc: TToolCallFragmentAcc = new Map();
+
+  const flushBuffer = () => {
+    const { payloads, rest } = splitSseData(buffer);
+    buffer = rest;
+    for (const payload of payloads) {
+      let parsed: TGpustackSseChunk;
+      try {
+        parsed = JSON.parse(payload);
+      } catch {
+        continue;
+      }
+      const choice = parsed?.choices?.[0];
+      if (!choice) continue;
+      if (choice.finish_reason) finishReason = choice.finish_reason;
+      const delta = choice.delta ?? {};
+      if (typeof delta.reasoning === 'string' && delta.reasoning) {
+        send({ type: 'reasoning', text: delta.reasoning });
+      }
+      if (typeof delta.content === 'string' && delta.content) {
+        content += delta.content;
+        send({ type: 'content', text: delta.content });
+      }
+      if (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) {
+        applyToolCallFragments(toolCallsAcc, delta.tool_calls);
+      }
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    flushBuffer();
+  }
+  buffer += decoder.decode();
+  flushBuffer();
+
+  // Mirror the assistant turn into the conversation with org headers available
+  // to tools executed later (unused here, kept for signature symmetry).
+  void mcpHeaders;
+  return { content, toolCalls: toolCallsFromAccumulator(toolCallsAcc), finishReason };
+}
+
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  if (req.method !== 'POST') return res.status(405).end();
+
+  if (!GPUSTACK_API_KEY) {
+    return res.status(500).json({ error: 'AI service not configured' });
+  }
+
+  const cookies = req.headers.cookie ? cookie.parse(req.headers.cookie) : {};
+  const accessToken = cookies['access_token'];
+  if (!accessToken) {
+    return res.status(401).json({ error: 'No access_token provided' });
+  }
+
+  const { messages, orgId, isCloud } = req.body ?? {};
+  const history = sanitizeHistory(messages);
+  const lastUser = [...history].reverse().find((m) => m.role === 'user');
+  if (!lastUser) {
+    return res.status(400).json({ error: 'No user message' });
+  }
+
+  const mcpHeaders = buildMcpHeaders(accessToken, orgId, isCloud);
+
+  const myself = await getCurrentUser(mcpHeaders);
+  if (!myself.login) {
+    return res.status(401).json({ error: 'Invalid or expired access_token' });
+  }
+
+  let tools: unknown[];
+  try {
+    tools = getAllowedToolSchemas(await fetchTrackerTools()).map((tool) => ({
+      type: 'function',
+      function: {
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.inputSchema,
+      },
+    }));
+  } catch (e) {
+    return res.status(502).json({ error: `Tracker MCP tools unavailable: ${e instanceof Error ? e.message : e}` });
+  }
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+  });
+  const send = (event: Record<string, unknown>) => {
+    if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
+  };
+
+  const abortController = new AbortController();
+  let closed = false;
+  req.on('close', () => {
+    closed = true;
+    abortController.abort();
+  });
+
+  const systemPrompt = buildAssistantSystemPrompt({
+    today: new Date().toISOString().slice(0, 10),
+    userName: myself.display,
+    userLogin: myself.login,
+  });
+
+  const apiMessages: TApiMessage[] = [
+    { role: 'system', content: systemPrompt },
+    ...history.map((m) => ({ role: m.role, content: m.content })),
+  ];
+
+  try {
+    for (let iteration = 0; iteration < MAX_ITERATIONS; iteration += 1) {
+      if (closed) return;
+      const turn = await streamGpustackTurn(apiMessages, tools, mcpHeaders, send, abortController.signal);
+
+      if (turn.toolCalls.length === 0) {
+        break;
+      }
+
+      apiMessages.push({
+        role: 'assistant',
+        content: turn.content || null,
+        tool_calls: turn.toolCalls.map((tc) => ({
+          id: tc.id || `${iteration}-${tc.name}`,
+          type: 'function' as const,
+          function: { name: tc.name, arguments: tc.argsString },
+        })),
+      });
+
+      for (const toolCall of turn.toolCalls) {
+        if (closed) return;
+        send({ type: 'tool_call', id: toolCall.id, name: toolCall.name, args: toolCall.argsString });
+        let resultText: string;
+        let isError = false;
+        try {
+          const args = parseToolCallArgs(toolCall.argsString);
+          const result = await callTrackerTool(toolCall.name, args, mcpHeaders, abortController.signal);
+          resultText = result.text || '(empty result)';
+          isError = result.isError;
+        } catch (e) {
+          resultText = `Tool call failed: ${e instanceof Error ? e.message : String(e)}`;
+          isError = true;
+        }
+        send({
+          type: 'tool_result',
+          id: toolCall.id,
+          name: toolCall.name,
+          result: truncateText(resultText, MAX_TOOL_RESULT_CHARS_FOR_UI),
+          isError,
+        });
+        apiMessages.push({
+          role: 'tool',
+          tool_call_id: toolCall.id || `${iteration}-${toolCall.name}`,
+          content: truncateText(resultText, MAX_TOOL_RESULT_CHARS_FOR_MODEL),
+        });
+      }
+    }
+    send({ type: 'done' });
+  } catch (e) {
+    if (!closed && !abortController.signal.aborted) {
+      send({ type: 'error', message: e instanceof Error ? e.message : String(e) });
+    }
+  } finally {
+    if (!res.writableEnded) res.end();
+  }
+}

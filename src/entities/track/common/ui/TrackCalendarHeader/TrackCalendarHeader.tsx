@@ -1,4 +1,5 @@
-import { Button, Col, Row, Menu, MenuProps, Modal, Typography, Card, Avatar, App } from 'antd';
+import { Button, Col, Row, Menu, MenuProps, Modal, Typography, Card, Avatar, App, Tooltip } from 'antd';
+import dynamic from 'next/dynamic';
 import Cookies from 'js-cookie';
 import { TrackTimeButton } from 'entities/track/common/ui/TrackCalendarHeader/TrackTimeButton';
 import { timezoneTimeOffsetOptions } from 'features/date/ui/TimeOffsetSelect/TimeOffsetSelect';
@@ -19,7 +20,10 @@ import { useMessage } from 'entities/locale/lib/hooks';
 import { useGetCalendarMeetingsMutation, IEwsCalendarResponse } from 'entities/track/common/model/ews-api';
 import { useFilters } from 'features/filters/lib/useFilters';
 import { CalendarExportModal } from 'entities/track/common/ui/CalendarExportModal';
-import { TTrackerConfig } from 'entities/tracker/model/types';
+import { TTrackerConfig, isYandexTrackerCfg } from 'entities/tracker/model/types';
+import { AIIcon } from 'components/Icons/AI';
+
+const AssistantChatDrawer = dynamic(() => import('components/AssistantChat/AssistantChatDrawer'), { ssr: false });
 
 import { useLdapLoginAction } from 'entities/track/common/lib/hooks/use-ldap-login-action';
 import { useManageTeamAction } from 'entities/track/common/lib/hooks/use-manage-team-action';
@@ -195,6 +199,7 @@ export function TrackCalendarHeader({
   const [rulesModalVisible, setRulesModalVisible] = useState(false);
   const [vacationModalVisible, setVacationModalVisible] = useState(false);
   const [photoUploadModalVisible, setPhotoUploadModalVisible] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   // const handleClickTheme = () => setIsDarkMode((prev) => !prev);
   const [themeMode, setThemeMode] = useState(isDarkMode ? ThemeMode.Dark : ThemeMode.Light);
 
@@ -386,6 +391,18 @@ export function TrackCalendarHeader({
     },
   ];
   const rightMenuItems: TMenuItem[] = [
+    ...(isYandexTrackerCfg(tracker)
+      ? [
+          {
+            key: 'ai-assistant',
+            label: (
+              <Tooltip title={message('assistant.title')}>
+                <AIIcon style={{ fontSize: 20, marginTop: 10 }} />
+              </Tooltip>
+            ),
+          },
+        ]
+      : []),
     {
       key: 'theme',
       label: (
@@ -456,11 +473,23 @@ export function TrackCalendarHeader({
     if (e.key === 'tracks' || e.key === 'reports' || e.key === 'calendar') {
       onMenuChange(e.key);
     }
+    if (e.key === 'ai-assistant') {
+      setAssistantOpen(true);
+    }
   };
 
   return (
     <>
       <Menu onClick={onClick} selectedKeys={[currentMenuKey]} mode="horizontal" items={menuItems} />
+
+      {isYandexTrackerCfg(tracker) && (
+        <AssistantChatDrawer
+          open={assistantOpen}
+          onClose={() => setAssistantOpen(false)}
+          orgId={tracker.orgId}
+          isCloud={tracker.isCloud}
+        />
+      )}
 
       <div
         className={clsx(styles.header, { [styles.header_dark]: isDarkMode }, { [styles.header_light]: !isDarkMode })}

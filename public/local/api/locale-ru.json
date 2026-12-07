@@ -313,5 +313,19 @@
   "manage.team.rename.success": "Команда успешно переименована!",
   "manage.team.rename.error": "Не удалось переименовать команду. Пожалуйста, попробуйте еще раз.",
   "manage.team.create.success": "Команда \"{name}\" успешно создана!",
-  "manage.team.create.error": "Не удалось создать команду. Пожалуйста, попробуйте еще раз."
+  "manage.team.create.error": "Не удалось создать команду. Пожалуйста, попробуйте еще раз.",
+  "assistant.title": "Ассистент Трекера",
+  "assistant.welcome": "Привет! Я помогу работать с Яндекс Трекером: найду задачи, создам новую, спишу время, оставлю комментарий. Спросите что-нибудь или выберите подсказку ниже.",
+  "assistant.placeholder": "Например: создай задачу в очереди TREK…",
+  "assistant.send": "Отправить",
+  "assistant.stop": "Стоп",
+  "assistant.thinking": "Мысли",
+  "assistant.tool.running": "Выполняю…",
+  "assistant.tool.result": "Результат",
+  "assistant.clear": "Очистить историю",
+  "assistant.clear.confirm": "Очистить историю чата?",
+  "assistant.hint.queues": "Покажи мои очереди",
+  "assistant.hint.myIssues": "Мои открытые задачи",
+  "assistant.hint.weekWorklogs": "Сколько времени я списал за эту неделю",
+  "assistant.hint.createIssue": "Создай задачу «Проверить деплой»"
 }

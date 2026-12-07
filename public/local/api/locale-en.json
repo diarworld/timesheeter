@@ -313,5 +313,19 @@
   "manage.team.rename.success": "Team renamed successfully!",
   "manage.team.rename.error": "Failed to rename team. Please try again.",
   "manage.team.create.success": "Team \"{name}\" created successfully!",
-  "manage.team.create.error": "Failed to create team. Please try again."
+  "manage.team.create.error": "Failed to create team. Please try again.",
+  "assistant.title": "Tracker Assistant",
+  "assistant.welcome": "Hi! I can help with Yandex Tracker: find issues, create new ones, log work, leave comments. Ask me anything or pick a suggestion below.",
+  "assistant.placeholder": "E.g.: create an issue in the TREK queue…",
+  "assistant.send": "Send",
+  "assistant.stop": "Stop",
+  "assistant.thinking": "Thoughts",
+  "assistant.tool.running": "Running…",
+  "assistant.tool.result": "Result",
+  "assistant.clear": "Clear history",
+  "assistant.clear.confirm": "Clear chat history?",
+  "assistant.hint.queues": "Show my queues",
+  "assistant.hint.myIssues": "My open issues",
+  "assistant.hint.weekWorklogs": "How much time did I log this week",
+  "assistant.hint.createIssue": "Create issue \"Verify deployment\""
 }

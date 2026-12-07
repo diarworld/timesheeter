@@ -44,9 +44,11 @@
     "react-final-form": "^7.0.0",
     "react-intl": "^7.1.11",
     "react-is": "^19.1.1",
+    "react-markdown": "^10.1.0",
     "react-redux": "^9.0.4",
     "react-spring": "^10.0.1",
     "react-use": "^17.4.2",
+    "remark-gfm": "^4.0.1",
     "uuid": "^11.1.0"
   },
   "devDependencies": {
@@ -59,6 +61,7 @@
     "@storybook/addon-webpack5-compiler-swc": "^3.0.0",
     "@storybook/nextjs": "^9.0.18",
     "@swc/helpers": "^0.5.17",
+    "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^6.6.4",
     "@testing-library/react": "^16.3.0",
     "@types/jest": "^30.0.0",
@@ -95,5 +98,16 @@
     "glob": "^10.3.10",
     "rimraf": "^5.0.5",
     "test-exclude": "^7.0.0"
+  },
+  "allowScripts": {
+    "@prisma/client@6.13.0": true,
+    "@prisma/engines@6.13.0": true,
+    "prisma@6.13.0": true,
+    "@swc/core@1.13.3": true,
+    "esbuild@0.25.8": true,
+    "sharp@0.34.3": true,
+    "unrs-resolver@1.11.1": true,
+    "@parcel/watcher@2.5.1": true,
+    "core-js-pure@3.45.0": true
   }
 }

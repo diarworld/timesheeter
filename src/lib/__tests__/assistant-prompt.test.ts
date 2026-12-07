@@ -1,0 +1,22 @@
+import { buildAssistantSystemPrompt } from 'lib/assistant-prompt';
+
+describe('buildAssistantSystemPrompt', () => {
+  it('includes today date and user info', () => {
+    const prompt = buildAssistantSystemPrompt({ today: '2026-12-08', userName: 'Иван', userLogin: 'i.ivanov' });
+    expect(prompt).toContain('2026-12-08');
+    expect(prompt).toContain('Иван');
+    expect(prompt).toContain('i.ivanov');
+  });
+
+  it('explains worklog duration format and confirmation-free mutations', () => {
+    const prompt = buildAssistantSystemPrompt({ today: '2026-12-08' });
+    expect(prompt).toContain('PT1H30M');
+    expect(prompt).toContain('list_transitions');
+    expect(prompt).toContain('get_current_user');
+  });
+
+  it('falls back to login only when display name is missing', () => {
+    const prompt = buildAssistantSystemPrompt({ today: '2026-12-08', userLogin: 'i.ivanov' });
+    expect(prompt).toContain('i.ivanov');
+  });
+});
