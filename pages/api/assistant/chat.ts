@@ -19,11 +19,18 @@ import {
 } from 'lib/tracker-mcp';
 import { searchWorklogs, validateWorklogSearchArgs } from 'lib/tracker-worklog-search';
 import { formatAssistantScreenContext, sanitizeAssistantScreenContext } from 'lib/assistant-screen-context';
+import { validateUserTopic } from 'lib/assistant-topic-guard';
 
 // Guard against hallucinated mutations: the user asks for a change and the
 // model asserts success without any mutating tool call in the exchange.
 const MUTATION_INTENT_RE = /(созда|запиш|удал|измен|перевед|добав|закр|откр|верн|назнач|простав|переимен)/i;
 const MUTATION_CLAIM_RE = /(готово|выполнено|созда[нл]|записал|списан[оа]|удалил|удал[её]н|перев[её]л|id записи)/i;
+
+const SSE_HEADERS = {
+  'Content-Type': 'text/event-stream',
+  'Cache-Control': 'no-cache',
+  Connection: 'keep-alive',
+};
 
 const SEARCH_WORKLOGS_TOOL = {
   type: 'function',
@@ -275,6 +282,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(401).json({ error: 'Invalid or expired access_token' });
   }
 
+  // Topic guard: the chat only covers timesheets and Yandex Tracker. The
+  // fast classifier (d3, ~150-1300 ms) refuses off-topic messages and
+  // prompt-injection attempts before the main model runs. It returns null
+  // on any failure (endpoint down, timeout, unexpected body) — fail-open.
+  const topicVerdict = await validateUserTopic(history);
+  if (topicVerdict && topicVerdict !== 'ok') {
+    res.writeHead(200, SSE_HEADERS);
+    res.write(`data: ${JSON.stringify({ type: 'blocked', verdict: topicVerdict })}\n\n`);
+    res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
+    res.end();
+    return;
+  }
+
   let tools: unknown[];
   try {
     tools = [
@@ -292,11 +312,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(502).json({ error: `Tracker MCP tools unavailable: ${e instanceof Error ? e.message : e}` });
   }
 
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache',
-    Connection: 'keep-alive',
-  });
+  res.writeHead(200, SSE_HEADERS);
   const send = (event: Record<string, unknown>) => {
     if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
   };

@@ -324,6 +324,7 @@
   "assistant.tool.result": "Result",
   "assistant.clear": "Clear history",
   "assistant.clear.confirm": "Clear chat history?",
+  "assistant.blocked": "I can only help with timesheets and Yandex Tracker: worklogs, issues, queues, comments, statuses, reports. Ask me something work-related.",
   "assistant.cleanup.hint": "The history has {count} messages — the context keeps growing, and old answers from other topics can confuse the assistant. Start a fresh topic: clear the history.",
   "assistant.hint.queues": "Show queues I worked with in the last month",
   "assistant.hint.myIssues": "Analyze my open issues",

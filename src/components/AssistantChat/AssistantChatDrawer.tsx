@@ -52,7 +52,7 @@ type TChatUiMessage = {
 };
 
 type TSseEvent = {
-  type: 'content' | 'reasoning' | 'tool_call' | 'tool_result' | 'reset_content' | 'done' | 'error';
+  type: 'content' | 'reasoning' | 'tool_call' | 'tool_result' | 'reset_content' | 'done' | 'error' | 'blocked';
   text?: string;
   id?: string;
   name?: string;
@@ -60,6 +60,7 @@ type TSseEvent = {
   result?: string;
   isError?: boolean;
   message?: string;
+  verdict?: string;
 };
 
 const createId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -252,6 +253,11 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud, screenConte
             // The route detected a hallucinated mutation claim and is
             // retrying with a forced tool call — drop the streamed text.
             patchAssistantMessage(assistantId, { content: '' });
+          } else if (event.type === 'blocked') {
+            // Off-topic or injection: the d3 topic guard refused the message
+            // before the main model ran — localized refusal as the reply.
+            patchAssistantMessage(assistantId, { content: message('assistant.blocked') });
+            scrollToBottom();
           } else if (event.type === 'error') {
             patchAssistantMessage(assistantId, { error: event.message ?? 'Unknown error' });
           }
