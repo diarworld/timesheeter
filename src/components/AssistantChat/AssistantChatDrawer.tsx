@@ -1,7 +1,7 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useMemo, useRef, useState } from 'react';
-import { Button, Collapse, Drawer, Input, Popconfirm, Space, Spin, Tag, Typography, theme } from 'antd';
+import { Avatar, Button, Collapse, Drawer, Input, Popconfirm, Space, Spin, Tag, Typography, theme } from 'antd';
 import { ClearOutlined, SendOutlined, StopOutlined, ToolOutlined } from '@ant-design/icons';
 import clsx from 'clsx';
 import { AIIcon } from 'components/Icons/AI';
@@ -11,6 +11,7 @@ import styles from './AssistantChat.module.scss';
 
 const HISTORY_STORAGE_KEY = 'timesheeter.assistant.chat.history';
 const MAX_STORED_MESSAGES = 50;
+const AVATAR_SRC = '/assistant-avatar.png';
 
 export interface IAssistantChatDrawerProps {
   open: boolean;
@@ -115,7 +116,15 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
       prev.map((m) => {
         if (m.id !== id) return m;
         const tools = m.tools ?? [];
-        const idx = tools.findIndex((t) => t.id === tool.id && tool.result === undefined);
+        // tool_call events always append. The model may reuse the same tool
+        // call id (identical repeated calls), so tool_result events are
+        // matched to the first call still running, falling back to id match.
+        let idx = -1;
+        if (tool.result !== undefined) {
+          idx = tools.findIndex((t) => t.id === tool.id && t.running);
+          if (idx < 0) idx = tools.findIndex((t) => t.running);
+          if (idx < 0) idx = tools.findIndex((t) => t.id === tool.id);
+        }
         const next = idx >= 0 ? tools.map((t, i) => (i === idx ? { ...t, ...tool } : t)) : [...tools, tool];
         return { ...m, tools: next };
       }),
@@ -295,7 +304,7 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
     </div>
   );
 
-  const renderMessage = (msg: TChatUiMessage) => {
+  const renderMessage = (msg: TChatUiMessage, isStreamingMessage: boolean) => {
     if (msg.role === 'user') {
       return (
         <div key={msg.id} className={clsx(styles.messageRow, styles.messageRowUser)}>
@@ -306,11 +315,20 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
       );
     }
     const isEmpty = !msg.content.trim() && !msg.error && !(msg.tools && msg.tools.length > 0) && !msg.reasoning;
+    const runningTool = msg.tools?.filter((t) => t.running).at(-1);
+    const statusText = runningTool
+      ? message('assistant.status.tool', { name: runningTool.name })
+      : isEmpty
+        ? message('assistant.status.thinking')
+        : null;
     return (
       <div key={msg.id} className={styles.messageRow}>
-        <div className={styles.assistantAvatar} style={{ background: token.colorBgContainer }}>
-          <AIIcon style={{ fontSize: 18, color: token.colorPrimary }} />
-        </div>
+        <Avatar
+          size={28}
+          src={AVATAR_SRC}
+          icon={<AIIcon style={{ color: token.colorPrimary, fontSize: 14 }} />}
+          className={styles.assistantAvatar}
+        />
         <div className={styles.bubbleAssistant} style={{ background: token.colorFillQuaternary }}>
           {msg.reasoning && (
             <Collapse
@@ -329,7 +347,7 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
               ]}
             />
           )}
-          {msg.tools?.map((tool) => renderToolCall(tool, tool.id))}
+          {msg.tools?.map((tool, toolIndex) => renderToolCall(tool, `${msg.id}-${toolIndex}`))}
           {msg.content && (
             <div className={styles.markdown}>
               <ReactMarkdown
@@ -342,7 +360,16 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
               </ReactMarkdown>
             </div>
           )}
-          {isEmpty && isLoading && <Spin size="small" />}
+          {isStreamingMessage && isLoading && (
+            <Space size={8} className={styles.statusRow}>
+              <Spin size="small" />
+              {statusText && (
+                <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>
+                  {statusText}
+                </Typography.Text>
+              )}
+            </Space>
+          )}
           {msg.error && (
             <Typography.Text type="danger" style={{ fontSize: token.fontSizeSM }}>
               {msg.error}
@@ -359,7 +386,7 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
     <Drawer
       title={
         <Space size={8}>
-          <AIIcon style={{ fontSize: 18, color: token.colorPrimary }} />
+          <Avatar size={24} src={AVATAR_SRC} icon={<AIIcon style={{ color: token.colorPrimary, fontSize: 12 }} />} />
           <span>{message('assistant.title')}</span>
         </Space>
       }
@@ -383,6 +410,7 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
       <div className={styles.messages}>
         {showHints && (
           <div className={styles.welcome}>
+            <Avatar size={64} src={AVATAR_SRC} icon={<AIIcon style={{ color: token.colorPrimary, fontSize: 28 }} />} />
             <Typography.Paragraph type="secondary">{message('assistant.welcome')}</Typography.Paragraph>
             <Space direction="vertical" size={4} wrap>
               {hints.map((hint) => (
@@ -393,7 +421,7 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud }: IAssistan
             </Space>
           </div>
         )}
-        {messages.map(renderMessage)}
+        {messages.map((msg, index) => renderMessage(msg, index === messages.length - 1))}
         <div ref={messagesEndRef} />
       </div>
       <div className={styles.inputArea}>

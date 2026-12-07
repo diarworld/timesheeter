@@ -11,6 +11,30 @@ import {
   TToolCallFragmentAcc,
 } from 'lib/assistant-stream';
 import { callTrackerTool, fetchTrackerTools, getAllowedToolSchemas, TTrackerMcpHeaders } from 'lib/tracker-mcp';
+import { searchWorklogs, validateWorklogSearchArgs } from 'lib/tracker-worklog-search';
+
+const SEARCH_WORKLOGS_TOOL = {
+  type: 'function',
+  function: {
+    name: 'search_worklogs',
+    description:
+      'Search time-tracking records across the organization by the DATE the time was spent (worklog start date), optionally filtered by author. This is the cheap way to answer "how much time was logged during a period": one call instead of paging per-issue histories. Returns issue key, start date, ISO-8601 duration, author display name and comment.',
+    parameters: {
+      type: 'object',
+      properties: {
+        startFrom: { type: 'string', description: 'Inclusive lower bound of the spent date, YYYY-MM-DD.' },
+        startTo: { type: 'string', description: 'Inclusive upper bound of the spent date, YYYY-MM-DD.' },
+        author: {
+          type: 'string',
+          description:
+            'Optional author login to filter by (use get_current_user().login for the caller). Omit for the whole organization.',
+        },
+      },
+      required: ['startFrom', 'startTo'],
+      additionalProperties: false,
+    },
+  },
+};
 
 const GPUSTACK_BASE_URL = process.env.GPUSTACK_BASE_URL || 'https://gpustack.data.lmru.tech/v1';
 const GPUSTACK_API_KEY = process.env.GPUSTACK_API_KEY;
@@ -21,6 +45,11 @@ const MAX_TOOL_RESULT_CHARS_FOR_MODEL = 8000;
 const MAX_TOOL_RESULT_CHARS_FOR_UI = 700;
 const MAX_HISTORY_MESSAGES = 40;
 const MAX_MESSAGE_CHARS = 12000;
+const MAX_OUTPUT_TOKENS = 8192;
+const GPUSTACK_TURN_TIMEOUT_MS = 150_000;
+// qwen3 reasoning burns minutes before the first visible token; the chat
+// assistant is faster and just as tool-capable with thinking disabled.
+const ENABLE_THINKING = process.env.GPUSTACK_ENABLE_THINKING === 'true';
 
 type TIncomingMessage = {
   role: 'user' | 'assistant';
@@ -105,6 +134,8 @@ async function streamGpustackTurn(
   send: (event: Record<string, unknown>) => void,
   signal: AbortSignal,
 ): Promise<TStreamedAssistantTurn> {
+  const timeoutSignal = AbortSignal.timeout(GPUSTACK_TURN_TIMEOUT_MS);
+  const composedSignal = typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeoutSignal]) : signal;
   const res = await fetch(`${GPUSTACK_BASE_URL}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -115,9 +146,11 @@ async function streamGpustackTurn(
       model: GPUSTACK_MODEL,
       messages: apiMessages,
       stream: true,
-      tools,
+      max_tokens: MAX_OUTPUT_TOKENS,
+      chat_template_kwargs: { enable_thinking: ENABLE_THINKING },
+      ...(tools.length > 0 ? { tools } : {}),
     }),
-    signal,
+    signal: composedSignal,
   });
   if (!res.ok || !res.body) {
     const body = await res.text().catch(() => '');
@@ -202,14 +235,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   let tools: unknown[];
   try {
-    tools = getAllowedToolSchemas(await fetchTrackerTools()).map((tool) => ({
-      type: 'function',
-      function: {
-        name: tool.name,
-        description: tool.description,
-        parameters: tool.inputSchema,
-      },
-    }));
+    tools = [
+      ...getAllowedToolSchemas(await fetchTrackerTools()).map((tool) => ({
+        type: 'function',
+        function: {
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.inputSchema,
+        },
+      })),
+      SEARCH_WORKLOGS_TOOL,
+    ];
   } catch (e) {
     return res.status(502).json({ error: `Tracker MCP tools unavailable: ${e instanceof Error ? e.message : e}` });
   }
@@ -242,11 +278,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   ];
 
   try {
+    let lastTurnHadToolCalls = false;
     for (let iteration = 0; iteration < MAX_ITERATIONS; iteration += 1) {
       if (closed) return;
       const turn = await streamGpustackTurn(apiMessages, tools, mcpHeaders, send, abortController.signal);
+      lastTurnHadToolCalls = turn.toolCalls.length > 0;
 
-      if (turn.toolCalls.length === 0) {
+      if (!lastTurnHadToolCalls) {
         break;
       }
 
@@ -267,9 +305,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         let isError = false;
         try {
           const args = parseToolCallArgs(toolCall.argsString);
-          const result = await callTrackerTool(toolCall.name, args, mcpHeaders, abortController.signal);
-          resultText = result.text || '(empty result)';
-          isError = result.isError;
+          if (toolCall.name === 'search_worklogs') {
+            const worklogResult = await searchWorklogs(
+              validateWorklogSearchArgs(args),
+              mcpHeaders,
+              abortController.signal,
+            );
+            resultText = JSON.stringify(worklogResult);
+          } else {
+            const result = await callTrackerTool(toolCall.name, args, mcpHeaders, abortController.signal);
+            resultText = result.text || '(empty result)';
+            isError = result.isError;
+          }
         } catch (e) {
           resultText = `Tool call failed: ${e instanceof Error ? e.message : String(e)}`;
           isError = true;
@@ -287,6 +334,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           content: truncateText(resultText, MAX_TOOL_RESULT_CHARS_FOR_MODEL),
         });
       }
+    }
+    if (lastTurnHadToolCalls && !closed) {
+      // Iteration budget exhausted mid-work: force a text answer from what we have.
+      apiMessages.push({
+        role: 'system',
+        content:
+          'Лимит вызовов инструментов исчерпан. Кратко ответь пользователю текстом на основе уже полученных данных.',
+      });
+      await streamGpustackTurn(apiMessages, [], mcpHeaders, send, abortController.signal);
     }
     send({ type: 'done' });
   } catch (e) {

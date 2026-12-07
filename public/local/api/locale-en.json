@@ -327,5 +327,7 @@
   "assistant.hint.queues": "Show my queues",
   "assistant.hint.myIssues": "My open issues",
   "assistant.hint.weekWorklogs": "How much time did I log this week",
-  "assistant.hint.createIssue": "Create issue \"Verify deployment\""
+  "assistant.hint.createIssue": "Create issue \"Verify deployment\"",
+  "assistant.status.thinking": "Thinking…",
+  "assistant.status.tool": "Calling {name}…"
 }

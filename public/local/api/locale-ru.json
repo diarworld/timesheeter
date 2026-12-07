@@ -327,5 +327,7 @@
   "assistant.hint.queues": "Покажи мои очереди",
   "assistant.hint.myIssues": "Мои открытые задачи",
   "assistant.hint.weekWorklogs": "Сколько времени я списал за эту неделю",
-  "assistant.hint.createIssue": "Создай задачу «Проверить деплой»"
+  "assistant.hint.createIssue": "Создай задачу «Проверить деплой»",
+  "assistant.status.thinking": "Думаю…",
+  "assistant.status.tool": "Вызываю {name}…"
 }

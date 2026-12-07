@@ -15,6 +15,12 @@ describe('buildAssistantSystemPrompt', () => {
     expect(prompt).toContain('get_current_user');
   });
 
+  it('routes period worklog questions to search_worklogs instead of paging histories', () => {
+    const prompt = buildAssistantSystemPrompt({ today: '2026-12-08' });
+    expect(prompt).toContain('search_worklogs');
+    expect(prompt).toContain('не вызывай list_issue_worklogs');
+  });
+
   it('falls back to login only when display name is missing', () => {
     const prompt = buildAssistantSystemPrompt({ today: '2026-12-08', userLogin: 'i.ivanov' });
     expect(prompt).toContain('i.ivanov');
