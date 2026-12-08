@@ -46,7 +46,7 @@
     "react-is": "^19.1.1",
     "react-markdown": "^10.1.0",
     "react-redux": "^9.0.4",
-    "react-spring": "^10.0.1",
+    "@react-spring/web": "^10.0.1",
     "react-use": "^17.4.2",
     "remark-gfm": "^4.0.1",
     "uuid": "^11.1.0"

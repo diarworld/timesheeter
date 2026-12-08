@@ -1,4 +1,4 @@
-import { SpringConfig } from 'react-spring';
+import { SpringConfig } from '@react-spring/web';
 
 export enum ThemeMode {
   System = 'System',

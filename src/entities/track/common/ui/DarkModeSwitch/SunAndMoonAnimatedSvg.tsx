@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { animated, useSpring } from 'react-spring';
+import { animated, useSpring } from '@react-spring/web';
 import { ISunAndMoonAnimatedSvgProps, ThemeMode } from 'entities/track/common/ui/DarkModeSwitch/types';
 
 /**
