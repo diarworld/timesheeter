@@ -120,7 +120,7 @@ describe('syncTrackerUsers', () => {
     );
   });
 
-  it('continues sync when a single user upsert fails', async () => {
+  it('continues sync when a single user upsert fails and retries it once', async () => {
     mockFetchPages([
       {
         users: [user({ uid: 1 }), user({ uid: 2, login: 'user2', email: 'user2@example.com' })],
@@ -137,6 +137,27 @@ describe('syncTrackerUsers', () => {
     const stats = await syncTrackerUsers();
 
     expect(stats).toEqual({ pages: 1, upserted: 1, skipped: 0, failed: 1 });
+    // 2 upserts in the page + 1 sequential retry pass for the failed user
+    expect(upsertMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('recovers a transiently failed user in the retry pass', async () => {
+    mockFetchPages([
+      {
+        users: [user({ uid: 1 })],
+        hasNext: false,
+      },
+    ]);
+    let calls = 0;
+    upsertMock.mockImplementation(() => {
+      calls += 1;
+      // first attempt fails (pooler saturation at boot), retry succeeds
+      return calls === 1 ? Promise.reject(new Error('P1017')) : Promise.resolve({});
+    });
+
+    const stats = await syncTrackerUsers();
+
+    expect(stats).toEqual({ pages: 1, upserted: 1, skipped: 0, failed: 0 });
     expect(upsertMock).toHaveBeenCalledTimes(2);
   });
 

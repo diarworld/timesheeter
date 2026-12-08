@@ -87,10 +87,11 @@ async function upsertUser(user: TTrackerRelativeUser): Promise<void> {
  */
 async function upsertUsersWithConcurrency(
   users: TTrackerRelativeUser[],
-): Promise<{ upserted: number; failed: number }> {
+): Promise<{ upserted: number; failed: number; failedUsers: TTrackerRelativeUser[] }> {
   let index = 0;
   let upserted = 0;
   let failed = 0;
+  const failedUsers: TTrackerRelativeUser[] = [];
   const workers = Array.from({ length: Math.min(UPSERT_CONCURRENCY, users.length) }, async () => {
     while (index < users.length) {
       const user = users[index];
@@ -100,12 +101,13 @@ async function upsertUsersWithConcurrency(
         upserted += 1;
       } catch (error) {
         failed += 1;
+        failedUsers.push(user);
         console.error(`[user-sync] failed to upsert user ${user.login} (uid=${user.uid}):`, error);
       }
     }
   });
   await Promise.all(workers);
-  return { upserted, failed };
+  return { upserted, failed, failedUsers };
 }
 
 /**
@@ -134,9 +136,29 @@ export async function syncTrackerUsers(): Promise<TSyncStats | null> {
       const users = (page.users || []).filter(isSyncableUser);
       stats.skipped += (page.users || []).length - users.length;
 
-      const { upserted, failed } = await upsertUsersWithConcurrency(users);
+      const { upserted, failed, failedUsers } = await upsertUsersWithConcurrency(users);
       stats.upserted += upserted;
       stats.failed += failed;
+
+      if (failedUsers.length > 0) {
+        // A burst of refusals at connection time (pooler saturation during
+        // pod startup, observed with odyssey) fails whole pages at once.
+        // One sequential retry pass recovers transient losses without
+        // hammering the pool again at concurrency.
+        await sleep(PAGE_DELAY_MS);
+        let recovered = 0;
+        for (const user of failedUsers) {
+          try {
+            await upsertUser(user);
+            recovered += 1;
+          } catch {
+            // stays failed; next scheduled run will retry
+          }
+        }
+        stats.failed -= recovered;
+        stats.upserted += recovered;
+        if (recovered > 0) console.warn(`[user-sync] retry pass recovered ${recovered}/${failedUsers.length} users`);
+      }
 
       hasNext = Boolean(page.hasNext);
       const pageUsers = page.users || [];
