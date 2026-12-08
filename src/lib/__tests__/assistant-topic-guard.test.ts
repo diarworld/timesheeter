@@ -59,12 +59,12 @@ describe('validateUserTopic', () => {
   });
 
   it('returns null without an API key (guard disabled)', async () => {
-    const prev = process.env.GPUSTACK_API_KEY;
-    delete process.env.GPUSTACK_API_KEY;
+    const prev = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
     try {
       await expect(validateUserTopic([{ role: 'user', content: 'hi' }])).resolves.toBeNull();
     } finally {
-      process.env.GPUSTACK_API_KEY = prev;
+      process.env.OPENAI_API_KEY = prev;
     }
   });
 

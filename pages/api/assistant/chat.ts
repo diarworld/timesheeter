@@ -55,9 +55,9 @@ const SEARCH_WORKLOGS_TOOL = {
   },
 };
 
-const GPUSTACK_BASE_URL = process.env.GPUSTACK_BASE_URL || 'https://gpustack.data.lmru.tech/v1';
-const GPUSTACK_API_KEY = process.env.GPUSTACK_API_KEY;
-const GPUSTACK_MODEL = process.env.GPUSTACK_DEFAULT_MODEL || 'default-chat';
+const OPENAI_BASE_URL = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+const OPENAI_MODEL = process.env.OPENAI_DEFAULT_MODEL || 'default-chat';
 
 const MAX_ITERATIONS = 8;
 const MAX_TOOL_RESULT_CHARS_FOR_MODEL = 8000;
@@ -65,10 +65,10 @@ const MAX_TOOL_RESULT_CHARS_FOR_UI = 700;
 const MAX_HISTORY_MESSAGES = 40;
 const MAX_MESSAGE_CHARS = 12000;
 const MAX_OUTPUT_TOKENS = 8192;
-const GPUSTACK_TURN_TIMEOUT_MS = 150_000;
+const OPENAI_TURN_TIMEOUT_MS = 150_000;
 // qwen3 reasoning burns minutes before the first visible token; the chat
 // assistant is faster and just as tool-capable with thinking disabled.
-const ENABLE_THINKING = process.env.GPUSTACK_ENABLE_THINKING === 'true';
+const ENABLE_THINKING = process.env.OPENAI_ENABLE_THINKING === 'true';
 
 type TIncomingMessage = {
   role: 'user' | 'assistant';
@@ -154,7 +154,7 @@ function buildMoscowDateContext(): { today: string; weekday: string; weekStart: 
   return { today, weekday, weekStart: fmt(monday), weekEnd: fmt(sunday) };
 }
 
-type TGpustackDelta = {
+type TChatDelta = {
   content?: string;
   reasoning?: string;
   tool_calls?: Array<{
@@ -164,18 +164,18 @@ type TGpustackDelta = {
   }>;
 };
 
-type TGpustackSseChunk = {
+type TChatSseChunk = {
   choices?: Array<{
     finish_reason?: string | null;
-    delta?: TGpustackDelta;
+    delta?: TChatDelta;
   }>;
 };
 
 /**
- * Runs one GPUStack streaming completion, forwarding content/reasoning deltas
+ * Runs one OpenAI-compatible streaming completion, forwarding content/reasoning deltas
  * to the client as they arrive and collecting tool_call fragments.
  */
-async function streamGpustackTurn(
+async function streamChatTurn(
   apiMessages: TApiMessage[],
   tools: unknown[],
   mcpHeaders: TTrackerMcpHeaders,
@@ -183,16 +183,16 @@ async function streamGpustackTurn(
   signal: AbortSignal,
   toolChoice: 'auto' | 'required' = 'auto',
 ): Promise<TStreamedAssistantTurn> {
-  const timeoutSignal = AbortSignal.timeout(GPUSTACK_TURN_TIMEOUT_MS);
+  const timeoutSignal = AbortSignal.timeout(OPENAI_TURN_TIMEOUT_MS);
   const composedSignal = typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeoutSignal]) : signal;
-  const res = await fetch(`${GPUSTACK_BASE_URL}/chat/completions`, {
+  const res = await fetch(`${OPENAI_BASE_URL}/chat/completions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${GPUSTACK_API_KEY}`,
+      Authorization: `Bearer ${OPENAI_API_KEY}`,
     },
     body: JSON.stringify({
-      model: GPUSTACK_MODEL,
+      model: OPENAI_MODEL,
       messages: apiMessages,
       stream: true,
       max_tokens: MAX_OUTPUT_TOKENS,
@@ -203,7 +203,7 @@ async function streamGpustackTurn(
   });
   if (!res.ok || !res.body) {
     const body = await res.text().catch(() => '');
-    throw new Error(`GPUStack ${res.status}: ${body.slice(0, 300)}`);
+    throw new Error(`Chat API ${res.status}: ${body.slice(0, 300)}`);
   }
 
   const reader = res.body.getReader();
@@ -217,7 +217,7 @@ async function streamGpustackTurn(
     const { payloads, rest } = splitSseData(buffer);
     buffer = rest;
     for (const payload of payloads) {
-      let parsed: TGpustackSseChunk;
+      let parsed: TChatSseChunk;
       try {
         parsed = JSON.parse(payload);
       } catch {
@@ -258,7 +258,7 @@ async function streamGpustackTurn(
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') return res.status(405).end();
 
-  if (!GPUSTACK_API_KEY) {
+  if (!OPENAI_API_KEY) {
     return res.status(500).json({ error: 'AI service not configured' });
   }
 
@@ -349,14 +349,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     let nextToolChoice: 'auto' | 'required' = 'auto';
     for (let iteration = 0; iteration < MAX_ITERATIONS; iteration += 1) {
       if (closed) return;
-      const turn = await streamGpustackTurn(
-        apiMessages,
-        tools,
-        mcpHeaders,
-        send,
-        abortController.signal,
-        nextToolChoice,
-      );
+      const turn = await streamChatTurn(apiMessages, tools, mcpHeaders, send, abortController.signal, nextToolChoice);
       nextToolChoice = 'auto';
       lastTurnHadToolCalls = turn.toolCalls.length > 0;
       mutatingToolCalls += turn.toolCalls.filter((tc) => isMutatingTool(tc.name)).length;
@@ -445,7 +438,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         content:
           'Лимит вызовов инструментов исчерпан. Кратко ответь пользователю текстом на основе уже полученных данных.',
       });
-      await streamGpustackTurn(apiMessages, [], mcpHeaders, send, abortController.signal);
+      await streamChatTurn(apiMessages, [], mcpHeaders, send, abortController.signal);
     }
     send({ type: 'done' });
   } catch (e) {

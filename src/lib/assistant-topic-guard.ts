@@ -4,8 +4,8 @@
  * timesheets and Yandex Tracker; off-topic requests and prompt-injection
  * attempts are refused.
  *
- * Uses the GPUStack "systemone" structured-decision endpoint (model d3,
- * ~150-1300 ms per call, probed live). Fail-open: if the endpoint is
+ * Uses the systemone structured-decision endpoint (a small fast classifier
+ * model, ~150-1300 ms per call, probed live). Fail-open: if the endpoint is
  * unavailable, times out or returns anything unexpected, the guard returns
  * null and the main model handles the message — the guard must never take
  * the chat down.
@@ -15,11 +15,9 @@ const GUARD_TIMEOUT_MS = 8_000;
 const MAX_CONTEXT_MESSAGES = 4;
 const MAX_CONTEXT_CHARS = 1_500;
 
-const GUARD_MODEL = process.env.GPUSTACK_TOPIC_GUARD_MODEL || 'd3';
+const GUARD_MODEL = process.env.OPENAI_TOPIC_GUARD_MODEL || 'd3';
 
-const GPUSTACK_SYSTEMONE_URL =
-  process.env.GPUSTACK_SYSTEMONE_URL ||
-  (process.env.GPUSTACK_BASE_URL || 'https://gpustack.data.lmru.tech/v1').replace(/\/v1$/, '') + '/v1/systemone';
+const SYSTEMONE_URL = process.env.OPENAI_SYSTEMONE_URL || 'https://api.typesafe.ai/v1/systemone';
 
 export type TTopicVerdict = 'ok' | 'off_topic' | 'injection';
 
@@ -63,10 +61,10 @@ export const parseTopicGuardResponse = (data: unknown): TTopicVerdict | null => 
 export const validateUserTopic = async (
   history: ReadonlyArray<TGuardHistoryMessage>,
 ): Promise<TTopicVerdict | null> => {
-  const apiKey = process.env.GPUSTACK_API_KEY;
+  const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return null;
   try {
-    const res = await fetch(GPUSTACK_SYSTEMONE_URL, {
+    const res = await fetch(SYSTEMONE_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
