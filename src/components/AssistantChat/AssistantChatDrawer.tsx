@@ -103,6 +103,17 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud, screenConte
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  // Synchronous mirror of `messages`. Streaming mutations go through
+  // applyMessages, which updates the ref before the state — the final
+  // saveHistory in the exchange's finally block must see the full exchange
+  // even when the drawer was unmounted mid-stream (destroyOnClose), where
+  // React drops setState calls and their updaters.
+  const messagesRef = useRef<TChatUiMessage[]>([]);
+  const applyMessages = (updater: (prev: TChatUiMessage[]) => TChatUiMessage[]) => {
+    const next = updater(messagesRef.current);
+    messagesRef.current = next;
+    setMessages(next);
+  };
   // Cleanup reminder: the whole history is resent to the model, so remind
   // the user to start a fresh topic once it grows (HINT_MIN_MESSAGES), and
   // again every HINT_REPEAT_EVERY messages after a dismissal. The count
@@ -118,15 +129,17 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud, screenConte
 
   if (open && !historyLoaded) {
     setHistoryLoaded(true);
-    setMessages(loadHistory());
+    const loaded = loadHistory();
+    messagesRef.current = loaded;
+    setMessages(loaded);
   }
 
   const patchAssistantMessage = (id: string, patch: Partial<TChatUiMessage>) => {
-    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+    applyMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
   };
 
   const appendAssistantContent = (id: string, kind: 'content' | 'reasoning', text: string) => {
-    setMessages((prev) =>
+    applyMessages((prev) =>
       prev.map((m) =>
         m.id === id
           ? {
@@ -138,22 +151,43 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud, screenConte
     );
   };
 
-  const upsertToolCall = (id: string, tool: TToolCallUi) => {
-    setMessages((prev) =>
+  const upsertToolCall = (
+    messageId: string,
+    toolCall: { id: string; name: string; args?: string; result?: string; isError?: boolean; running: boolean },
+  ) => {
+    applyMessages((prev) =>
       prev.map((m) => {
-        if (m.id !== id) return m;
+        if (m.id !== messageId) return m;
         const tools = m.tools ?? [];
         // tool_call events always append. The model may reuse the same tool
         // call id (identical repeated calls), so tool_result events are
         // matched to the first call still running, falling back to id match.
+        // A matched card keeps its own name/args — the patch only carries
+        // result fields (a fallback-matched result belongs to another call).
         let idx = -1;
-        if (tool.result !== undefined) {
-          idx = tools.findIndex((t) => t.id === tool.id && t.running);
+        if (toolCall.result !== undefined) {
+          idx = tools.findIndex((t) => t.id === toolCall.id && t.running);
           if (idx < 0) idx = tools.findIndex((t) => t.running);
-          if (idx < 0) idx = tools.findIndex((t) => t.id === tool.id);
+          if (idx < 0) idx = tools.findIndex((t) => t.id === toolCall.id);
         }
-        const next = idx >= 0 ? tools.map((t, i) => (i === idx ? { ...t, ...tool } : t)) : [...tools, tool];
-        return { ...m, tools: next };
+        const patchResult = {
+          running: toolCall.running,
+          ...(toolCall.result !== undefined && { result: toolCall.result }),
+          ...(toolCall.isError !== undefined && { isError: toolCall.isError }),
+        };
+        const nextTools =
+          idx >= 0
+            ? tools.map((t, i) => (i === idx ? { ...t, ...patchResult } : t))
+            : [
+                ...tools,
+                {
+                  id: toolCall.id || createId(),
+                  name: toolCall.name,
+                  args: toolCall.args ?? '',
+                  ...patchResult,
+                },
+              ];
+        return { ...m, tools: nextTools };
       }),
     );
   };
@@ -182,7 +216,7 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud, screenConte
       .filter((m) => m.role === 'user' || (m.role === 'assistant' && m.content.trim().length > 0))
       .map((m) => ({ role: m.role, content: m.content }));
 
-    setMessages((prev) => [...prev, userMessage, assistantMessage]);
+    applyMessages((prev) => [...prev, userMessage, assistantMessage]);
     setIsLoading(true);
     scrollToBottom();
 
@@ -279,21 +313,23 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud, screenConte
       if (hadSuccessfulMutation) {
         window.setTimeout(() => dispatch(yandexTrackApi.util.invalidateTags(['Track', 'Issue'])), 3000);
       }
-      setMessages((prev) => {
-        const next = prev
-          .map((m) =>
-            m.id === assistantId
-              ? {
-                  ...m,
-                  tools: m.tools?.map((t) => ({ ...t, running: false })),
-                  reasoning: m.reasoning?.trim() ? m.reasoning : undefined,
-                }
-              : m,
-          )
-          .filter((m) => m.role === 'user' || m.content.trim() || m.error || (m.tools && m.tools.length > 0));
-        saveHistory(next);
-        return next;
-      });
+      // Finalize from the ref (not inside a setMessages updater): if the
+      // drawer was unmounted mid-stream, React drops the state update and
+      // its updater — the exchange would be lost from history entirely.
+      const finalMessages = messagesRef.current
+        .map((m) =>
+          m.id === assistantId
+            ? {
+                ...m,
+                tools: m.tools?.map((t) => ({ ...t, running: false })),
+                reasoning: m.reasoning?.trim() ? m.reasoning : undefined,
+              }
+            : m,
+        )
+        .filter((m) => m.role === 'user' || m.content.trim() || m.error || (m.tools && m.tools.length > 0));
+      messagesRef.current = finalMessages;
+      saveHistory(finalMessages);
+      setMessages(finalMessages);
     }
   };
 
@@ -302,7 +338,7 @@ export function AssistantChatDrawer({ open, onClose, orgId, isCloud, screenConte
   };
 
   const handleClear = () => {
-    setMessages([]);
+    applyMessages(() => []);
     saveHistory([]);
     setHintedAtCount(0);
     resetHintedAtCount();

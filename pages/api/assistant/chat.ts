@@ -20,6 +20,7 @@ import {
 import { searchWorklogs, validateWorklogSearchArgs } from 'lib/tracker-worklog-search';
 import { formatAssistantScreenContext, sanitizeAssistantScreenContext } from 'lib/assistant-screen-context';
 import { validateUserTopic } from 'lib/assistant-topic-guard';
+import { composeAbortSignals } from 'shared/lib/abort';
 
 // Guard against hallucinated mutations: the user asks for a change and the
 // model asserts success without any mutating tool call in the exchange.
@@ -184,7 +185,6 @@ async function streamChatTurn(
   toolChoice: 'auto' | 'required' = 'auto',
 ): Promise<TStreamedAssistantTurn> {
   const timeoutSignal = AbortSignal.timeout(OPENAI_TURN_TIMEOUT_MS);
-  const composedSignal = typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeoutSignal]) : signal;
   const res = await fetch(`${OPENAI_BASE_URL}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -199,7 +199,7 @@ async function streamChatTurn(
       chat_template_kwargs: { enable_thinking: ENABLE_THINKING },
       ...(tools.length > 0 ? { tools, tool_choice: toolChoice } : {}),
     }),
-    signal: composedSignal,
+    signal: composeAbortSignals([signal, timeoutSignal]),
   });
   if (!res.ok || !res.body) {
     const body = await res.text().catch(() => '');
@@ -258,6 +258,16 @@ async function streamChatTurn(
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') return res.status(405).end();
 
+  // Client-disconnect tracking must be in place before the first await:
+  // a close during auth/topic-guard/tool-catalog fetches must abort the
+  // exchange instead of running the whole agent loop for nobody.
+  const abortController = new AbortController();
+  let closed = false;
+  req.on('close', () => {
+    closed = true;
+    abortController.abort();
+  });
+
   if (!OPENAI_API_KEY) {
     return res.status(500).json({ error: 'AI service not configured' });
   }
@@ -287,6 +297,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   // prompt-injection attempts before the main model runs. It returns null
   // on any failure (endpoint down, timeout, unexpected body) — fail-open.
   const topicVerdict = await validateUserTopic(history);
+  if (closed) return;
   if (topicVerdict && topicVerdict !== 'ok') {
     res.writeHead(200, SSE_HEADERS);
     res.write(`data: ${JSON.stringify({ type: 'blocked', verdict: topicVerdict })}\n\n`);
@@ -309,20 +320,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       SEARCH_WORKLOGS_TOOL,
     ];
   } catch (e) {
+    if (closed) return;
     return res.status(502).json({ error: `Tracker MCP tools unavailable: ${e instanceof Error ? e.message : e}` });
   }
 
+  if (closed) return;
   res.writeHead(200, SSE_HEADERS);
   const send = (event: Record<string, unknown>) => {
     if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
   };
-
-  const abortController = new AbortController();
-  let closed = false;
-  req.on('close', () => {
-    closed = true;
-    abortController.abort();
-  });
 
   let systemPrompt = buildAssistantSystemPrompt({
     ...buildMoscowDateContext(),
@@ -387,7 +393,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         role: 'assistant',
         content: turn.content || null,
         tool_calls: turn.toolCalls.map((tc) => ({
-          id: tc.id || `${iteration}-${tc.name}`,
+          id: tc.id,
           type: 'function' as const,
           function: { name: tc.name, arguments: tc.argsString },
         })),
@@ -426,7 +432,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         });
         apiMessages.push({
           role: 'tool',
-          tool_call_id: toolCall.id || `${iteration}-${toolCall.name}`,
+          tool_call_id: toolCall.id,
           content: truncateText(resultText, MAX_TOOL_RESULT_CHARS_FOR_MODEL),
         });
       }

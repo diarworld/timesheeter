@@ -8,6 +8,8 @@
  * Docs: https://yandex.ru/support/tracker/ru/user/mcp-server
  */
 
+import { composeAbortSignals } from 'shared/lib/abort';
+
 const TRACKER_MCP_URL = process.env.TRACKER_MCP_URL || 'https://mcp.tracker.yandex.net/mcp';
 const MCP_ACCEPT = 'application/json, text/event-stream';
 const DEFAULT_TIMEOUT_MS = 90_000;
@@ -115,9 +117,7 @@ type TAbortSignal = RequestInit['signal'];
 
 function withTimeout(signal: TAbortSignal, timeoutMs: number): TAbortSignal {
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
-  if (!signal) return timeoutSignal;
-  if (typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeoutSignal]);
-  return signal;
+  return signal ? composeAbortSignals([signal, timeoutSignal]) : timeoutSignal;
 }
 
 async function mcpRpc(

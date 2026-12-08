@@ -41,6 +41,19 @@ describe('applyToolCallFragments', () => {
     expect(toolCallsFromAccumulator(acc)).toHaveLength(2);
   });
 
+  it('synthesizes unique ids for fragments the backend sent without one', () => {
+    const acc = new Map();
+    applyToolCallFragments(acc, [
+      { index: 0, function: { name: 'get_issue', arguments: '{}' } },
+      { index: 1, function: { name: 'find_user', arguments: '{}' } },
+    ]);
+    const calls = toolCallsFromAccumulator(acc);
+    expect(new Set(calls.map((c) => c.id)).size).toBe(2);
+    expect(calls.every((c) => c.id.length > 0)).toBe(true);
+    // stream order is preserved by fragment index
+    expect(calls.map((c) => c.name)).toEqual(['get_issue', 'find_user']);
+  });
+
   it('ignores empty and malformed fragments', () => {
     const acc = new Map();
     applyToolCallFragments(acc, undefined);

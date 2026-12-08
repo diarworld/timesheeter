@@ -50,8 +50,17 @@ export function applyToolCallFragments(acc: TToolCallFragmentAcc, fragments: TTo
   }
 }
 
+/**
+ * Returns the accumulated tool calls in stream order. Fragments that never
+ * received an id get a unique synthesized one — downstream consumers
+ * (assistant/tool message pairing, SSE events) require unique, non-empty ids
+ * even when a backend omits them.
+ */
 export function toolCallsFromAccumulator(acc: TToolCallFragmentAcc): TToolCallAccumulated[] {
-  return [...acc.values()].filter((item) => item.name !== '').sort((a, b) => Number(a.id > b.id) - Number(a.id < b.id));
+  return [...acc.entries()]
+    .filter(([, item]) => item.name !== '')
+    .sort((a, b) => a[0] - b[0])
+    .map(([index, item]) => (item.id ? item : { ...item, id: `assistant_call_${index}` }));
 }
 
 /** Truncates long text, marking the cut. */
